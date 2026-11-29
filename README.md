@@ -4,7 +4,16 @@ Kitna is MT Studio's Android expense tracker. Keep local records without an acco
 
 **Download:** [Kitna v0.7.1 development APK](https://github.com/MT-Studio-dev/Kitna/releases/download/v0.7.1/Kitna-0.7.1-dev.apk) · [Release notes and checksum](https://github.com/MT-Studio-dev/Kitna/releases/tag/v0.7.1)
 
-## Version 0.7.1
+## Version 0.7.2
+
+- Settle up with a friend using the balance across groups and direct expenses. See how the actual payment is allocated, without inventing transfers between opposing debts. Suggested amounts follow the selected context while manually entered amounts stay intact.
+- Review incoming friend and group invitations from a count shown on Friends and Groups. Acceptance remains explicit and private.
+- Expense history distinguishes **Saved on this phone**, **Waiting for connection**, **Sharing…**, **Shared** and **Needs attention**, with appropriate Retry or Review actions.
+- Undo a deleted expense or repayment immediately. Deleted history and ordered, version-checked synchronization are retained.
+
+See [v0.7.2 release notes](docs/releases/v0.7.2.md) for infrastructure and executed verification. The previous release's changes are retained below.
+
+## Retained v0.7.1 changes
 
 - Replaced brown/warm base colors with cool indigo/slate light and dark themes. Larger expenses use visual emphasis without a caption. Settle up now focuses on payer, recipient and amount, with optional details hidden.
 - Fixed the live invitation error by applying the explicitly approved protocol-3 migration on 28 November 2026. Existing expense/history/receipt counts were preserved; all 11 deployment checks pass.
@@ -24,7 +33,7 @@ See [the v0.7.1 release notes](docs/releases/v0.7.1.md), [feature matrix](docs/F
 2. Open Add expense from Groups/Friends, a group, a friend or Non-group expenses. Context selects the right people. Enter a description and INR amount, then save.
 3. Tap **you** to change payer or enter several contributions. Tap **equally** for equal, exact, percentage, shares or adjustment splits and participant exclusions. Every allocation reconciles in integer paise.
 4. Use **Add friends** for name-only people, selected contacts and invitations. In a group, **Settings -> Add members** lets you select several people in one action.
-5. Sharing a ledger requires Google sign-in and internet. Invite links/code acceptance opens the authorized group. Verified-email invitations appear in Shared groups for explicit acceptance; individual friend invitations appear in Add friends.
+5. Sharing a ledger requires Google sign-in and internet. Invite links/code acceptance opens the authorized group. Incoming friend and group invitations appear on Friends and Groups for explicit acceptance.
 6. Offline local records remain usable. Shared edits save locally with durable retryable operations. Review retained pending/conflicting drafts in Shared groups when another member changes the same record.
 7. Export complete ZIP backups from Account. Sign out before restoring or erasing this device's book. Restores create local records and do not replay cloud commands.
 
@@ -42,11 +51,11 @@ Apply migrations in order:
 
 The new migration was **deployed to the configured production project on 28 November 2026 with explicit user approval**. Hosted status is protocol 3; the missing invitation functions are now present. It preserves financial records, IDs, private receipts, command idempotence, versions and existing codes. Protocol 3 is required for new friendship, preview, explicit group-email acceptance and batch-member RPCs. The older migrations are unchanged.
 
-No hosted invitation domain/signing association has been verified. Current development links use `app.kitna://join?...` and `app.kitna://friend?...`. A configurable HTTPS filter, strict routing, safe static browser fallback and assetlinks template are included. Follow [APP_LINKS.md](docs/APP_LINKS.md) to deploy a controlled host and signing fingerprints. Verified App Links and automatic deferred installation are not claimed. Reopen the original link after installation or use its group code.
+Invitation links now use MT Studio's controlled `https://mt-studio-dev.github.io/invite/` host. The static fallback, direct certificate association and Google's Digital Asset Links response were checked on 29 November 2026. The Android build defaults to this host and retains custom links/codes. Android's actual verified-link state still requires a connected-device check; automatic deferred installation is not provided. Reopen the original link after installation or use its group code. See [APP_LINKS.md](docs/APP_LINKS.md).
 
 ## Data and updates
 
-Application identity stays `app.kitna`; version code is 8, version name 0.7.1. Room remains schema 1 with compatible serialized defaults. Update safety copies, existing database and receipt locations remain intact. Hidden non-group ledgers reuse the established integer-paise accounting and backup format without adding visible groups. Sharing is explicit and selected-ledger only.
+Application identity stays `app.kitna`; version code is 9, version name 0.7.2. Room remains schema 1 with compatible serialized defaults. Update safety copies, existing database and receipt locations remain intact. Hidden non-group ledgers reuse the established integer-paise accounting and backup format without adding visible groups. Sharing is explicit and selected-ledger only.
 
 Install the newer APK over the existing app using the same signing identity. Uninstalling or clearing app data deletes local records/photos; Android automatic backup is disabled. Keep a complete portable ZIP before changing devices. See [UPDATES.md](docs/UPDATES.md) and [TRIP_FEATURES.md](docs/TRIP_FEATURES.md).
 
@@ -60,9 +69,9 @@ cd supabase/tests
 npm test
 ```
 
-SDK/build-tool paths and existing development signing settings stay in ignored `local.properties`. First-time dependencies require internet. The installable development APK is `app/build/outputs/apk/debug/app-debug.apk`. A distribution copy and actual verification totals are recorded in the v0.7.1 release notes.
+SDK/build-tool paths and existing development signing settings stay in ignored `local.properties`. First-time dependencies require internet. The installable development APK is `app/build/outputs/apk/debug/app-debug.apk`. A distribution copy and actual verification totals are recorded in the v0.7.2 release notes.
 
-**Final v0.7.1 verification:** 180 core/Android tests (68 + 112) passed, with 50 separate local PostgreSQL tests retained. Debug assembly succeeded; lint reported 0 errors and 52 warnings. Production now reports protocol 3 and all 11 deployment checks pass, with existing data counts unchanged. The signed development APK is `releases/Kitna-0.7.1-dev.apk`; see the [release notes](docs/releases/v0.7.1.md).
+**Final v0.7.2 verification:** 225 core/Android tests (90 + 135), 50 separate local PostgreSQL tests and 4 hosting tests passed. Debug assembly succeeded; lint reported 0 errors and 52 warnings. Hosted invitation content, CSP hashes and signing association were verified; Android's device-level association still needs a connected phone. No new SQL migration was required. The signed development APK is `releases/Kitna-0.7.2-dev.apk`; see the [release notes](docs/releases/v0.7.2.md).
 
 Native screenshot artifacts are simulated Android windows, not physical-device evidence. Real Google consent, two-account expense/receipt synchronization, App Link domain verification, physical TalkBack, contact/camera provider behavior and background notification delivery still require device checks. The Supabase Free plan retains its normal quotas and inactivity behavior; local/offline data remains available.
 

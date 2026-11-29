@@ -78,7 +78,7 @@ internal fun expenseAllocations(total: Long, people: Set<String>, mode: String, 
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable fun ExpenseEditor(book: Book, existing: Expense?, initialGroupId: String?, vm: KitnaViewModel, duplicate: Boolean = false, onSaved: (() -> Unit)? = null, onClose: () -> Unit) {
+@Composable fun ExpenseEditor(book: Book, existing: Expense?, initialGroupId: String?, vm: KitnaViewModel, duplicate: Boolean = false, onSaved: ((String) -> Unit)? = null, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
@@ -183,7 +183,7 @@ internal fun expenseAllocations(total: Long, people: Set<String>, mode: String, 
                     checking = null
                     if (group == null) vm.saveNonGroupExpense(draft, members.toSet()).getOrThrow()
                     else vm.saveExpense(draft, original = if (duplicate) null else original).getOrThrow()
-                }.onSuccess { completed = true; keyboard?.hide(); onSaved?.invoke(); onClose() }.onFailure {
+                }.onSuccess { completed = true; keyboard?.hide(); onSaved?.invoke(expenseId); onClose() }.onFailure {
                     problem = it.message ?: "Could not save this expense. Your draft is kept."; problemField = checking; validationAttempt++
                 }
                 localBusy = false

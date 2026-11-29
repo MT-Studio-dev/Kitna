@@ -52,8 +52,22 @@ private fun repaymentDefaults(book: Book, group: Group?, initialFrom: String? = 
     return Triple(from, to, amount)
 }
 
+private fun friendRepaymentDefaults(book: Book, friendId: String): Triple<String, String, String> {
+    val net = FriendSettlements.net(FriendSettlements.basis(book, friendId))
+    val from = if (net > 0) friendId else "self"
+    val to = if (net > 0) "self" else friendId
+    val amount = if (net == 0L) "" else repaymentAmount(minOf(if (net > 0) net else Math.negateExact(net), Accounting.MAX_AMOUNT))
+    return Triple(from, to, amount)
+}
+
+private fun repaymentSuggestion(book: Book, group: Group?, friendId: String?, from: String, to: String): String {
+    val amount = if (friendId != null) FriendSettlements.suggestedAmount(book, friendId, from, to)
+    else group?.takeIf { selected -> book.groups.any { it.id == selected.id } }?.let { Accounting.transfers(book, it.id).firstOrNull { transfer -> transfer.from == from && transfer.to == to }?.amount } ?: 0L
+    return if (amount == 0L) "" else repaymentAmount(minOf(amount, Accounting.MAX_AMOUNT))
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable fun SettlementEditor(book: Book, existing: Settlement?, initialGroupId: String?, initialFrom: String?, initialTo: String?, vm: KitnaViewModel, onClose: () -> Unit) {
+@Composable fun SettlementEditor(book: Book, existing: Settlement?, initialGroupId: String?, initialFrom: String?, initialTo: String?, vm: KitnaViewModel, onDeleted: ((SettlementDeletionToken) -> Unit)? = null, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
@@ -63,16 +77,19 @@ private fun repaymentDefaults(book: Book, group: Group?, initialFrom: String? = 
     val options = book.groups.filter { !it.archived || it.id == original?.groupId }
     val initial = original?.groupId ?: initialGroupId ?: options.firstOrNull { g -> Accounting.transfers(book, g.id).any { it.from == "self" || it.to == "self" } }?.id ?: options.firstOrNull()?.id ?: book.people.firstOrNull { it.id != "self" }?.let { "friend:${it.id}" }.orEmpty()
     var contextId by rememberSaveable { mutableStateOf(initial) }
-    val friendId = contextId.takeIf { it.startsWith("friend:") }?.removePrefix("friend:")
-    val actualGroup = if (friendId == null) options.find { it.id == contextId } else options.find { it.kind == "Direct" && it.members.toSet() == setOf("self", friendId) }
+    val friendId = contextId.takeIf { original == null && it.startsWith("friend:") }?.removePrefix("friend:")?.takeIf { selected -> book.people.any { it.id == selected && it.id != "self" } }
+    val actualGroup = if (friendId == null) options.find { it.id == contextId } else null
     val group = actualGroup ?: friendId?.takeIf { person -> book.people.any { it.id == person && it.id != "self" } }?.let { Group(id = contextId, name = book.personName(it), members = listOf("self", it), kind = "Direct") }
-    val initialDefaults = repaymentDefaults(book, group, initialFrom, initialTo)
+    val initialDefaults = if (friendId != null) friendRepaymentDefaults(book, friendId) else repaymentDefaults(book, group, initialFrom, initialTo)
     var from by rememberSaveable { mutableStateOf(original?.from ?: initialDefaults.first) }
     var to by rememberSaveable { mutableStateOf(original?.to ?: initialDefaults.second) }
     var amount by rememberSaveable { mutableStateOf(original?.amount?.let(::repaymentAmount) ?: initialDefaults.third) }
+    var manualAmount by rememberSaveable { mutableStateOf(original != null) }
     var method by rememberSaveable { mutableStateOf(original?.method ?: "Cash") }
     var date by rememberSaveable { mutableStateOf(original?.date ?: LocalDate.now().toString()) }
     var reference by rememberSaveable { mutableStateOf(original?.reference.orEmpty()) }
+    var expectedBasisJson by rememberSaveable { mutableStateOf(friendId?.let { Json.encodeToString(FriendSettlements.basis(book, it)) }) }
+    var pendingPlanJson by rememberSaveable { mutableStateOf<String?>(null) }
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -94,11 +111,23 @@ private fun repaymentDefaults(book: Book, group: Group?, initialFrom: String? = 
     fun chooseContext(value: String) {
         contextId = value
         val person = value.takeIf { it.startsWith("friend:") }?.removePrefix("friend:")
-        val selected = options.find { it.id == value } ?: person?.let { id -> options.find { it.kind == "Direct" && it.members.toSet() == setOf("self", id) } ?: Group(id = value, name = book.personName(id), members = listOf("self", id), kind = "Direct") }
-        val defaults = repaymentDefaults(book, selected)
+        val selected = options.find { it.id == value }
+        val defaults = if (person != null) friendRepaymentDefaults(book, person) else repaymentDefaults(book, selected)
         from = defaults.first; to = defaults.second
-        if (amount.isBlank()) amount = defaults.third
+        if (!manualAmount) amount = defaults.third
+        expectedBasisJson = person?.let { Json.encodeToString(FriendSettlements.basis(book, it)) }
+        pendingPlanJson = null
         error = null; errorField = null; query = ""; sheet = null
+    }
+    val currentBasis = friendId?.let { FriendSettlements.basis(book, it) }
+    val staleBasis = currentBasis != null && expectedBasisJson != Json.encodeToString(currentBasis)
+    val allocationPreview = if (friendId != null && group != null) runCatching {
+        FriendSettlements.plan(book, Settlement(id, group.id, from, to, Accounting.money(amount), method, date, reference = reference.trim()), friendId)
+    }.getOrNull() else null
+    fun refreshAllocation() {
+        expectedBasisJson = currentBasis?.let { Json.encodeToString(it) }
+        if (!manualAmount) amount = repaymentSuggestion(book, group, friendId, from, to)
+        pendingPlanJson = null; error = null; errorField = null
     }
     val save = {
         if (!localBusy && !saving && !complete) {
@@ -116,8 +145,13 @@ private fun repaymentDefaults(book: Book, group: Group?, initialFrom: String? = 
                     val draft = Settlement(id, current.id, from, to, total, method, date, reference = reference.trim())
                     BookValidation.settlement(draft, current)
                     field = "save"
-                    if (actualGroup == null && friendId != null) vm.saveDirectSettlement(draft, friendId).getOrThrow()
-                    else vm.saveSettlement(draft, original = original).getOrThrow()
+                    if (friendId != null) {
+                        val plan = pendingPlanJson?.let { Json.decodeFromString<FriendSettlementPlan>(it) } ?: FriendSettlements.plan(book, draft, friendId).also {
+                            require(Json.encodeToString(it.basis) == expectedBasisJson) { "These balances changed. Refresh the allocation before saving; your amount and note are kept." }
+                            pendingPlanJson = Json.encodeToString(it)
+                        }
+                        vm.saveFriendSettlement(plan).getOrThrow()
+                    } else vm.saveSettlement(draft, original = original).getOrThrow()
                     complete = true; keyboard?.hide(); onClose()
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (failure: Exception) { error = failure.message ?: "Could not save this repayment. Your draft is kept."; errorField = field; validationAttempt++ }
@@ -143,6 +177,8 @@ private fun repaymentDefaults(book: Book, group: Group?, initialFrom: String? = 
                 if (original == null) { Spacer(Modifier.width(4.dp)); Glyph("expand", color = MaterialTheme.colorScheme.primary) }
             }
             RepaymentProblem(error.takeIf { errorField == "context" })
+            if (friendId != null) Text("Across all groups and direct expenses", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (currentBasis?.let { val net = FriendSettlements.net(it); net > Accounting.MAX_AMOUNT || net < -Accounting.MAX_AMOUNT } == true) Text("Record up to ${money(Accounting.MAX_AMOUNT)} per payment; the remaining balance stays open.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
                 TextButton(onClick = { sheet = "from" }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Choose who paid" }) { Text(if (from == "self") "You" else book.personName(from), style = MaterialTheme.typography.titleMedium) }
                 Text("paid", Modifier.padding(vertical = 14.dp))
@@ -151,7 +187,19 @@ private fun repaymentDefaults(book: Book, group: Group?, initialFrom: String? = 
             RepaymentProblem(error.takeIf { errorField == "people" })
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("₹", Modifier.width(40.dp), style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextField(amount, { amount = it; clearError("amount") }, Modifier.weight(1f).focusRequester(amountFocus).semantics { if (errorField == "amount") error?.let { semanticError(it) } }, label = { Text("Amount · ₹") }, placeholder = { Text("0.00") }, singleLine = true, isError = errorField == "amount", supportingText = if (errorField == "amount") ({ RepaymentProblem(error) }) else null, textStyle = MaterialTheme.typography.headlineLarge.copy(fontSize = 40.sp, fontWeight = FontWeight.Medium), colors = TextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.background, unfocusedContainerColor = MaterialTheme.colorScheme.background, errorContainerColor = MaterialTheme.colorScheme.background), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }))
+                TextField(amount, { amount = it; manualAmount = true; pendingPlanJson = null; clearError("amount") }, Modifier.weight(1f).focusRequester(amountFocus).semantics { if (errorField == "amount") error?.let { semanticError(it) } }, label = { Text("Amount · ₹") }, placeholder = { Text("0.00") }, singleLine = true, isError = errorField == "amount", supportingText = if (errorField == "amount") ({ RepaymentProblem(error) }) else null, textStyle = MaterialTheme.typography.headlineLarge.copy(fontSize = 40.sp, fontWeight = FontWeight.Medium), colors = TextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.background, unfocusedContainerColor = MaterialTheme.colorScheme.background, errorContainerColor = MaterialTheme.colorScheme.background), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }))
+            }
+            if (staleBasis) {
+                Text("Balances changed while you were editing.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { refreshAllocation() }) { Text("Refresh allocation") }
+            }
+            allocationPreview?.let { plan ->
+                if (plan.records.size > 1) {
+                    Text("Payment allocation", style = MaterialTheme.typography.labelLarge)
+                    plan.records.take(3).forEach { record -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) { Text(if (record.groupId.startsWith("friend:")) "Direct expenses" else book.groups.find { it.id == record.groupId }?.let { if (it.isNonGroup) "Direct expenses" else it.name } ?: "Direct expenses", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Text(money(record.amount), style = MaterialTheme.typography.bodyMedium) } }
+                    if (plan.records.size > 3) TextButton(onClick = { sheet = "allocation" }) { Text("View all ${plan.records.size} allocations") }
+                } else plan.records.firstOrNull()?.let { record -> Text("Applied to ${if (record.groupId.startsWith("friend:")) "direct expenses" else book.groups.find { it.id == record.groupId }?.let { if (it.isNonGroup) "direct expenses" else it.name } ?: "direct expenses"}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (plan.basis.any { it.owedToSelf > 0 } && plan.basis.any { it.owedToSelf < 0 }) Text("Opposite balances stay in their groups. Only the money actually paid is recorded.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             TextButton(onClick = { sheet = "details" }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "More repayment options" }) { Glyph("edit", color = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(8.dp)); Text("More options") }
             val dateLabel = if (date == LocalDate.now().toString()) "Today" else runCatching { LocalDate.parse(date).format(DateTimeFormatter.ofPattern("d MMM yyyy")) }.getOrDefault(date)
@@ -163,14 +211,14 @@ private fun repaymentDefaults(book: Book, group: Group?, initialFrom: String? = 
     if (sheet != null) ModalBottomSheet(onDismissRequest = { if (!localBusy) sheet = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(when (sheet) { "from" -> "Who paid?"; "to" -> "Who received it?"; "context" -> "Choose friend or group"; else -> "Payment details" }, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                Text(when (sheet) { "from" -> "Who paid?"; "to" -> "Who received it?"; "context" -> "Choose friend or group"; "allocation" -> "Payment allocation"; else -> "Payment details" }, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 TextButton(onClick = { sheet = null }) { Text("Done") }
             }
             Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (sheet) {
                     "from", "to" -> group?.members.orEmpty().filter { sheet == "from" || it != from }.forEach { person ->
                         val selected = if (sheet == "from") from == person else to == person
-                        fun choose() { if (sheet == "from") { from = person; if (to == person) to = group?.members?.firstOrNull { it != person }.orEmpty() } else to = person; clearError("people"); sheet = null }
+                        fun choose() { if (sheet == "from") { from = person; if (to == person) to = group?.members?.firstOrNull { it != person }.orEmpty() } else to = person; if (!manualAmount) amount = repaymentSuggestion(book, group, friendId, from, to); pendingPlanJson = null; clearError("people"); sheet = null }
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { choose() }, verticalAlignment = Alignment.CenterVertically) { RadioButton(selected, onClick = { choose() }); Text(if (person == "self") "You" else book.personName(person)) }
                     }
                     "context" -> {
@@ -180,12 +228,13 @@ private fun repaymentDefaults(book: Book, group: Group?, initialFrom: String? = 
                     }
                     "details" -> {
                         Text("Payment method", style = MaterialTheme.typography.labelLarge)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { (listOf("Cash", "UPI", "Bank transfer", "Other") + method).distinct().forEach { option -> FilterChip(method == option, onClick = { method = option; clearError("details") }, label = { Text(option) }) } }
-                        OutlinedButton(onClick = { val selected = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now()); DatePickerDialog(context, { _, year, month, day -> date = LocalDate.of(year, month + 1, day).toString(); clearError("details") }, selected.year, selected.monthValue - 1, selected.dayOfMonth).show() }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Date", Modifier.weight(1f)); Text(date) }
-                        OutlinedTextField(reference, { reference = it; clearError("details") }, Modifier.fillMaxWidth(), label = { Text("Reference or note (optional)") }, isError = reference.trim().length > 1000, supportingText = { Text("${reference.trim().length}/1000") })
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { (listOf("Cash", "UPI", "Bank transfer", "Other") + method).distinct().forEach { option -> FilterChip(method == option, onClick = { method = option; pendingPlanJson = null; clearError("details") }, label = { Text(option) }) } }
+                        OutlinedButton(onClick = { val selected = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now()); DatePickerDialog(context, { _, year, month, day -> date = LocalDate.of(year, month + 1, day).toString(); pendingPlanJson = null; clearError("details") }, selected.year, selected.monthValue - 1, selected.dayOfMonth).show() }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Date", Modifier.weight(1f)); Text(date) }
+                        OutlinedTextField(reference, { reference = it; pendingPlanJson = null; clearError("details") }, Modifier.fillMaxWidth(), label = { Text("Reference or note (optional)") }, isError = reference.trim().length > 1000, supportingText = { Text("${reference.trim().length}/1000") })
                         RepaymentProblem(error.takeIf { errorField == "details" })
                         if (original != null) TextButton(onClick = { sheet = null; remove = true }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Delete repayment", color = MaterialTheme.colorScheme.error) }
                     }
+                    "allocation" -> allocationPreview?.records.orEmpty().forEach { record -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) { Text(if (record.groupId.startsWith("friend:")) "Direct expenses" else book.groups.find { it.id == record.groupId }?.let { if (it.isNonGroup) "Direct expenses" else it.name } ?: "Direct expenses", Modifier.weight(1f)); Text(money(record.amount)) } }
                 }
             }
         }
@@ -193,7 +242,7 @@ private fun repaymentDefaults(book: Book, group: Group?, initialFrom: String? = 
     if (discard) AlertDialog(onDismissRequest = { discard = false }, title = { Text("Discard changes?") }, text = { Text("Your unsaved repayment will be lost.") }, confirmButton = { TextButton(onClick = onClose) { Text("Discard") } }, dismissButton = { TextButton(onClick = { discard = false }) { Text("Keep editing") } })
     if (remove) AlertDialog(onDismissRequest = { if (!localBusy) remove = false }, title = { Text("Delete this repayment?") }, text = { Text("Balances will be recalculated. Its history stays available.") }, confirmButton = { TextButton(onClick = {
         if (!localBusy && !saving && !complete && original != null) { localBusy = true; scope.launch {
-            try { vm.deleteSettlement(original.id, original = original).getOrThrow(); complete = true; onClose() }
+            try { val token = vm.deleteSettlement(original.id, original = original).getOrThrow(); complete = true; onDeleted?.invoke(token); onClose() }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { error = failure.message ?: "Could not delete this repayment."; errorField = "save" }
             finally { localBusy = false; remove = false }

@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -131,12 +133,131 @@ class SimplifiedSettlementRuntimeTest {
         val book = sample.copy(settlements = listOf(payment))
         val vm = model(book)
         var closed = false
-        compose.setContent { MangaTheme(false) { SettlementEditor(book, payment, group.id, null, null, vm) { closed = true } } }
+        var deleted: SettlementDeletionToken? = null
+        compose.setContent { MangaTheme(false) { SettlementEditor(book, payment, group.id, null, null, vm, onDeleted = { deleted = it }) { closed = true } } }
         compose.onNodeWithContentDescription("More repayment options").performClick()
         compose.onNodeWithText("Delete repayment").performScrollTo().performClick()
         compose.onNodeWithText("Delete").performClick()
         compose.waitUntil(10_000) { closed }
         assertTrue(vm.book.value!!.settlements.single().deleted)
+        assertEquals(listOf(payment), deleted?.originals)
+    }
+
+    @Test fun persistedRepaymentDeletionTokenRejectsALaterIdenticalLocalDelete() {
+        val payment = Settlement("pay", group.id, "alex", "self", 1000)
+        val vm = model(sample.copy(settlements = listOf(payment)))
+        val token = runBlocking { vm.deleteSettlement(payment.id, original = payment).getOrThrow() }
+        assertTrue(vm.book.value!!.settlements.single().deleted)
+        assertEquals(vm.book.value!!.activity.last().id, token.generations.single().localActivityId)
+        runBlocking { vm.undoSettlementDeletion(token).getOrThrow() }
+        val newer = runBlocking { vm.deleteSettlement(payment.id, original = payment).getOrThrow() }
+        assertTrue(runBlocking { vm.undoSettlementDeletion(token) }.isFailure)
+        assertTrue(vm.book.value!!.settlements.single().deleted)
+        runBlocking { vm.undoSettlementDeletion(newer).getOrThrow() }
+        assertEquals(payment, vm.book.value!!.settlements.single())
+    }
+
+    @Test fun expenseDeletionTokenIsCapturedFromTheDurablySavedGeneration() {
+        val vm = model()
+        val original = sample.expenses.first { it.id == "mine" }
+        val token = runBlocking { vm.deleteExpense(original).getOrThrow() }
+        val reopened = app.kitna.data.LocalStore(compose.activity)
+        try {
+            runBlocking { reopened.load() }
+            val saved = reopened.book.value!!
+            assertEquals(original.copy(deleted = true), saved.expenses.single { it.id == original.id })
+            assertEquals(saved.revisions.last { it.expense.id == original.id }.id, token.generation.localRevisionId)
+        } finally { reopened.close() }
+        runBlocking { vm.undoExpenseDeletion(token).getOrThrow() }
+        assertEquals(original, vm.book.value!!.expenses.single { it.id == original.id })
+    }
+
+    @Test fun friendNetIncludesOppositeDirectionsWithoutInventingPayments() {
+        val away = Group("a", "Trip", listOf("self", "alex"), simplifyDebts = false)
+        val home = Group("b", "Home", listOf("self", "alex"), simplifyDebts = false)
+        val book = Book(people = people, groups = listOf(away, home), expenses = listOf(
+            Expense("away", away.id, "Hotel", 50000, mapOf("alex" to 50000), mapOf("self" to 50000)),
+            Expense("home", home.id, "Groceries", 25000, mapOf("self" to 25000), mapOf("alex" to 25000))
+        ))
+        val vm = model(book)
+        var closed = false
+        compose.setContent { MangaTheme(false) { SettlementEditor(book, null, "friend:alex", null, null, vm) { closed = true } } }
+        compose.onNodeWithText("Across all groups and direct expenses").assertIsDisplayed()
+        compose.onNodeWithText("Amount · ₹").assertTextContains("250.00")
+        compose.onNodeWithText("Applied to Trip").assertExists()
+        screenshot("v07-friend-net-payment")
+        compose.onNodeWithText("Save").performClick()
+        compose.waitUntil(10_000) { closed }
+        assertEquals(25000L, vm.book.value!!.settlements.single().amount)
+        assertEquals("self", vm.book.value!!.settlements.single().from)
+        assertEquals(0L, Accounting.friendBalances(vm.book.value!!).getValue("alex"))
+        assertEquals(25000L, Accounting.transfers(vm.book.value!!, home.id).single().amount)
+    }
+
+    @Test fun aggregateFriendAllocationSurvivesRecreationAndRecordsOnlyItsActualTotal() {
+        val home = Group("home", "Home", listOf("self", "alex"), simplifyDebts = false)
+        val book = sample.copy(groups = sample.groups + home, expenses = sample.expenses + Expense("home", home.id, "Rent", 4000, mapOf("self" to 4000), mapOf("alex" to 4000)))
+        val vm = model(book)
+        val restoration = StateRestorationTester(compose)
+        var closed = false
+        restoration.setContent { MangaTheme(false) { SettlementEditor(book, null, "friend:alex", null, null, vm) { closed = true } } }
+        compose.onNodeWithText("Amount · ₹").assertTextContains("100.00")
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("Amount · ₹").assertTextContains("100.00")
+        screenshot("v07-friend-payment-allocation")
+        compose.onNodeWithText("Save").performClick()
+        compose.waitUntil(10_000) { closed }
+        val saved = vm.book.value!!
+        assertEquals(2, saved.settlements.size)
+        assertEquals(10000L, saved.settlements.sumOf { it.amount })
+        assertTrue(saved.settlements.all { it.reference == "Allocated portion of one payment." })
+        assertEquals(0L, Accounting.friendBalances(saved).getValue("alex"))
+    }
+
+    @Test fun switchingContextRefreshesAutomaticAmountsAndPreservesManualAmounts() {
+        val home = Group("home", "Home", listOf("self", "alex"), simplifyDebts = false)
+        val book = sample.copy(groups = sample.groups + home, expenses = sample.expenses + Expense("home", home.id, "Rent", 3000, mapOf("self" to 3000), mapOf("alex" to 3000)))
+        val vm = model(book)
+        compose.setContent { MangaTheme(false) { SettlementEditor(book, null, group.id, null, null, vm) {} } }
+        compose.onNodeWithText("Amount · ₹").assertTextContains("60.00")
+        compose.onNodeWithContentDescription("Choose repayment context").performClick()
+        compose.onAllNodesWithText("Home").onLast().performClick()
+        compose.onNodeWithText("Amount · ₹").assertTextContains("30.00")
+        compose.onNodeWithText("Amount · ₹").performTextReplacement("12.34")
+        compose.onNodeWithContentDescription("Choose repayment context").performClick()
+        compose.onAllNodesWithText("Vrindavan").onLast().performClick()
+        compose.onNodeWithText("Amount · ₹").assertTextContains("12.34")
+    }
+
+    @Test fun staleFriendBalancesRequireRefreshWhileManualAmountAndNoteAreKept() {
+        val vm = model()
+        compose.setContent { val current by vm.book.collectAsState(); MangaTheme(false) { SettlementEditor(current!!, null, "friend:alex", null, null, vm) {} } }
+        compose.onNodeWithText("Amount · ₹").performTextReplacement("12.34")
+        compose.onNodeWithContentDescription("More repayment options").performClick()
+        compose.onNodeWithText("Reference or note (optional)").performTextInput("Keep this note")
+        compose.onNodeWithText("Done").performClick()
+        runBlocking { vm.store.replace(BookActions.saveSettlement(sample, Settlement("another", group.id, "alex", "self", 1000))) }
+        compose.onNodeWithText("Balances changed while you were editing.").assertExists()
+        compose.onNodeWithText("Save").performClick()
+        assertEquals(1, vm.book.value!!.settlements.size)
+        compose.onNodeWithText("Amount · ₹").assertTextContains("12.34")
+        compose.onNodeWithText("Refresh allocation").performScrollTo().performClick()
+        compose.onNodeWithText("Amount · ₹").assertTextContains("12.34")
+        compose.onNodeWithText("Save").performClick()
+        compose.waitUntil(10_000) { vm.book.value!!.settlements.size == 2 }
+        assertEquals("Keep this note", vm.book.value!!.settlements.single { it.id != "another" }.reference)
+    }
+
+    @Test fun unauthorizedSharedPortionRejectsWholeLocalPaymentWithoutPartialRecords() {
+        val local = Group("local", "Home", listOf("self", "alex"), simplifyDebts = false)
+        val book = sample.copy(groups = sample.groups + local, expenses = sample.expenses + Expense("local", local.id, "Rent", 4000, mapOf("self" to 4000), mapOf("alex" to 4000)))
+        val prepared = SharedBooks.prepareShare(book, group.id, "22222222-2222-4222-8222-222222222222")
+        val vm = model(prepared)
+        compose.setContent { MangaTheme(false) { SettlementEditor(prepared, null, "friend:alex", null, null, vm) {} } }
+        compose.onNodeWithText("Save").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Sign in with this group's account to edit shared records.").fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(vm.book.value!!.settlements.isEmpty())
+        assertEquals(prepared.pendingChanges, vm.book.value!!.pendingChanges)
     }
 
     @Test fun renderCompactSettleUpInBothThemes() {

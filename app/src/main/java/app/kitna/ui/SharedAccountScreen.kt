@@ -73,10 +73,6 @@ internal fun sharedInviteToken(input: String): String {
     var revokingGroupId by rememberSaveable { mutableStateOf<String?>(null) }
     val session = state.session
     val busy = state.busy || localBusy
-    var groupInbox by remember { mutableStateOf(JsonArray(emptyList())) }
-    LaunchedEffect(session?.id, state.collaborationReady) {
-        if (session != null && state.collaborationReady) vm.cloud.groupInvitations().onSuccess { groupInbox = it }.onFailure { error = it.message }
-    }
     val groups = book.groups.filter { !it.isNonGroup || it.id == initialGroupId }.sortedWith(compareByDescending<app.kitna.core.Group> { it.id == initialGroupId }.thenBy { it.name.lowercase() })
     BackHandler { if (!busy) onBack() }
     LaunchedEffect(state.pendingInvite) { state.pendingInvite?.let { joinInput = it } }
@@ -160,10 +156,9 @@ internal fun sharedInviteToken(input: String): String {
             state.message?.takeIf { it != error }?.let { text -> item { Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodySmall) } }
             notice?.let { text -> item { Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.primary) } }
             if (session != null) {
-                if (groupInbox.isNotEmpty()) item { Text("Group invitations", style = MaterialTheme.typography.titleLarge) }
-                items(groupInbox, key = { "group-invite:${it.jsonObject.getValue("groupId").jsonPrimitive.content}" }) { item ->
-                    val invitation = item.jsonObject
-                    ListItem(headlineContent = { Text(invitation["name"]?.jsonPrimitive?.contentOrNull ?: "Group invitation") }, supportingContent = { Text("Invited to your verified email") }, trailingContent = { TextButton({ run({ vm.cloud.acceptGroupEmail(invitation.getValue("groupId").jsonPrimitive.content) }) }, enabled = !busy) { Text("Join group") } })
+                if (state.incomingGroups.isNotEmpty()) item { Text("Group invitations", style = MaterialTheme.typography.titleLarge) }
+                items(state.incomingGroups, key = { "group-invite:${it.groupId}" }) { invitation ->
+                    ListItem(headlineContent = { Text(invitation.name) }, supportingContent = { Text("Invited to your verified email") }, trailingContent = { TextButton({ run({ vm.cloud.acceptGroupEmail(invitation.groupId) }) }, enabled = !busy) { Text("Join group") } })
                 }
                 item {
                     MangaPanel {

@@ -1,5 +1,11 @@
 # Feature and verification matrix
 
+## Version 0.7.2
+
+Aggregate friend settlement with visible actual-payment allocations; automatic suggestions that preserve manual input; main-screen friend/group invitation counts and one acceptance inbox; per-expense local/sharing status and appropriate retry; guarded deletion Undo using the existing outbox and history. No new database migration is required. See [v0.7.2 notes](releases/v0.7.2.md) for final executed verification and infrastructure status.
+
+**90 core + 135 Android tests**, **50 PostgreSQL tests** and **4 hosting tests** pass. Debug assembly passes; lint reports **0 errors/52 warnings**. The controlled HTTPS fallback and signing association are published and checked; Android device-level link verification and two-account tests remain pending.
+
 ## Version 0.7.1
 
 Cool indigo/slate themes replace the brown base palette. Expense magnitude uses visual emphasis without a caption. Settle up focuses on payer, recipient and amount with optional details hidden. The approved protocol-3 migration is now deployed; all 11 hosted checks pass, and the missing invitation functions are present.

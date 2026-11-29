@@ -120,10 +120,10 @@ class CollaborationCoordinatorRuntimeTest {
         val network = Network(Reply("/rest/v1/rpc/kitna_friend_invite", """{"id":"$invitationId","token":"$token","status":"pending"}"""),
             Reply("/rest/v1/rpc/kitna_friends","""{"friends":[],"invitations":[]}"""),
             Reply("/rest/v1/rpc/kitna_status", """{"ready":true,"schemaVersion":3}"""),
-            Reply("/rest/v1/rpc/kitna_friends","""{"friends":[$peer],"invitations":[]}"""), Reply("/rest/v1/rpc/kitna_sync",sync(snapshot)),
+            Reply("/rest/v1/rpc/kitna_friends","""{"friends":[$peer],"invitations":[]}"""), Reply("/rest/v1/rpc/kitna_group_invitations", "[]"), Reply("/rest/v1/rpc/kitna_sync",sync(snapshot)),
             Reply("/rest/v1/rpc/kitna_friends","""{"friends":[$peer],"invitations":[]}"""),
             Reply("/rest/v1/rpc/kitna_status", """{"ready":true,"schemaVersion":3}"""),
-            Reply("/rest/v1/rpc/kitna_friends","""{"friends":[$peer],"invitations":[]}"""), Reply("/rest/v1/rpc/kitna_sync",sync(snapshot)))
+            Reply("/rest/v1/rpc/kitna_friends","""{"friends":[$peer],"invitations":[]}"""), Reply("/rest/v1/rpc/kitna_group_invitations", "[]"), Reply("/rest/v1/rpc/kitna_sync",sync(snapshot)))
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val store = store(book)
         try {

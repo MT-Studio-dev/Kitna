@@ -308,7 +308,7 @@ private fun formFingerprint(vararg fields: String) = fields.joinToString("") { "
     }) { Text("Confirm") } }, dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } })
 }
 
-@Composable fun ExpenseDetails(book: Book, expenseId: String, vm: KitnaViewModel, onEdit: (Expense) -> Unit, onDuplicate: ((Expense) -> Unit)? = null, onClose: () -> Unit) {
+@Composable fun ExpenseDetails(book: Book, expenseId: String, vm: KitnaViewModel, onEdit: (Expense) -> Unit, onDuplicate: ((Expense) -> Unit)? = null, onDeleted: ((ExpenseDeletionToken) -> Unit)? = null, onClose: () -> Unit) {
     val expense = book.expenses.firstOrNull { it.id == expenseId }
     val sharedExpense = book.sharedGroups.any { it.groupId == expense?.groupId }
     val scope = rememberCoroutineScope()
@@ -384,7 +384,7 @@ private fun formFingerprint(vararg fields: String) = fields.joinToString("") { "
             }
         }
     }
-    if (remove && expense != null) AlertDialog(onDismissRequest = { remove = false }, title = { Text("Delete this expense?") }, text = { Text("Balances will update. You can restore it from its history.") }, confirmButton = { TextButton(onClick = { remove = false; val original = actionOriginal?.let { Json.decodeFromString<Expense>(it) } ?: expense; scope.launch { localBusy = true; vm.deleteExpense(original).onFailure { error = it.message }; localBusy = false } }) { Text("Delete") } }, dismissButton = { TextButton(onClick = { remove = false }) { Text("Cancel") } })
+    if (remove && expense != null) AlertDialog(onDismissRequest = { remove = false }, title = { Text("Delete this expense?") }, text = { Text("Balances will update. You can undo this or restore it from history later.") }, confirmButton = { TextButton(onClick = { remove = false; val original = actionOriginal?.let { Json.decodeFromString<Expense>(it) } ?: expense; scope.launch { localBusy = true; vm.deleteExpense(original).onSuccess { token -> onDeleted?.invoke(token) }.onFailure { error = it.message }; localBusy = false } }) { Text("Delete") } }, dismissButton = { TextButton(onClick = { remove = false }) { Text("Cancel") } })
     if (revisionToRestore != null) AlertDialog(onDismissRequest = { revisionToRestore = null }, title = { Text("Restore this version?") }, text = { Text("The expense and its balances will use this previous version. Your current version will stay in edit history.") }, confirmButton = { TextButton(onClick = {
         val revision = book.revisions.firstOrNull { it.id == revisionToRestore }; revisionToRestore = null
         if (revision != null) scope.launch { localBusy = true; vm.saveExpense(revision.expense.copy(deleted = false), original = actionOriginal?.let { Json.decodeFromString<Expense>(it) }).onFailure { error = it.message }; localBusy = false }

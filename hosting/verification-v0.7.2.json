@@ -1,0 +1,85 @@
+{
+  "checkedAtUtc": "2026-11-29T04:30:11.261254+00:00",
+  "host": "https://mt-studio-dev.github.io",
+  "repository": "https://github.com/MT-Studio-dev/MT-Studio-dev.github.io",
+  "sourceCommit": "78d2cddae123bd6160d3209c2ec10849e53849bd",
+  "hostingChecks": [
+    {
+      "path": "/",
+      "httpStatus": 200,
+      "contentType": "text/html; charset=utf-8",
+      "redirected": false,
+      "bytes": 799,
+      "sha256": "ff4e4e429a59211c49454df9be5d3e6e607d1a18b204928570d15a2b8eb77a1d",
+      "matchesMirroredSource": true
+    },
+    {
+      "path": "/.nojekyll",
+      "httpStatus": 200,
+      "contentType": "application/octet-stream",
+      "redirected": false,
+      "bytes": 70,
+      "sha256": "97dd513be30838641ddd86a9215091470b1794c8075b1bfc3451b5f50db1c031",
+      "matchesMirroredSource": true
+    },
+    {
+      "path": "/.well-known/assetlinks.json",
+      "httpStatus": 200,
+      "contentType": "application/json; charset=utf-8",
+      "redirected": false,
+      "bytes": 329,
+      "sha256": "955f10fb87acf8f879991b1b1ef092bb3806859fcc194073726913c59bb71dbe",
+      "matchesMirroredSource": true
+    },
+    {
+      "path": "/invite/",
+      "httpStatus": 200,
+      "contentType": "text/html; charset=utf-8",
+      "redirected": false,
+      "bytes": 7345,
+      "sha256": "0e16d7642bd035141a0221f0d6a48fdf0430daa5effe5e6d508ab5c56a089fa7",
+      "matchesMirroredSource": true
+    }
+  ],
+  "contentSecurityPolicy": {
+    "scriptHashMatches": true,
+    "styleHashMatches": true
+  },
+  "financialDataRequested": false,
+  "digitalAssetLinks": {
+    "httpStatus": 200,
+    "associationFound": true,
+    "response": {
+      "statements": [
+        {
+          "source": {
+            "web": {
+              "site": "https://mt-studio-dev.github.io."
+            }
+          },
+          "relation": "delegate_permission/common.handle_all_urls",
+          "target": {
+            "androidApp": {
+              "packageName": "app.kitna",
+              "certificate": {
+                "sha256Fingerprint": "89:72:63:79:34:02:89:5A:B3:DD:75:54:35:BB:15:45:56:4F:46:A3:EB:E3:72:47:73:48:96:EE:63:E1:88:95"
+              }
+            }
+          }
+        }
+      ],
+      "maxAge": "3555.342035002s"
+    }
+  },
+  "packageName": "app.kitna",
+  "certificateSha256": [
+    "89:72:63:79:34:02:89:5A:B3:DD:75:54:35:BB:15:45:56:4F:46:A3:EB:E3:72:47:73:48:96:EE:63:E1:88:95"
+  ],
+  "certificateScope": "Existing development APK signing identity; Play signing is not configured by this file.",
+  "androidDeviceVerification": {
+    "performed": false,
+    "reason": "No connected device during hosting verification; public Google association retrieval is not Android device verification."
+  },
+  "twoAccountAcceptanceTestPerformed": false,
+  "deferredInstallationService": false
+}

@@ -6,15 +6,44 @@ The pending invitation kind and token are committed to app-private preferences b
 
 ## HTTPS App Links
 
-No controlled, hosted invitation domain or published signing association was supplied or verified for this change. The development build therefore shares the supported custom-scheme links. Verified HTTPS App Links and deferred installation are **not operational claims**.
+The official MT Studio host **https://mt-studio-dev.github.io** was published on **29 November 2026**, from [MT-Studio-dev/MT-Studio-dev.github.io](https://github.com/MT-Studio-dev/MT-Studio-dev.github.io), `main` at the repository root. No existing website was replaced. GitHub Pages enforces HTTPS. The Android build now defaults to that host; an explicit `kitna.inviteHost` in ignored `local.properties` can override it, and an empty override retains the custom-scheme fallback.
 
-1. Deploy `hosting/invitations/index.html` on an MT Studio-controlled HTTPS host. Configure the host to serve that file at `/invite/group/*` and `/invite/friend/*`, without rewriting `/.well-known/assetlinks.json`.
-2. Set `kitna.inviteHost=your.actual.host` in ignored `local.properties` and rebuild. The manifest has an autoVerify HTTPS filter restricted to `/invite/`; URL routing validates the exact configured host and path. Unconfigured builds use the reserved `kitna-links.invalid` manifest host and generate only custom-scheme links.
-3. The included `hosting/invitations/.well-known/assetlinks.json` uses the actually verified development APK certificate. Publish it only for builds signed by that key. For another signing identity, generate the JSON from `hosting/invitations/assetlinks.template.json` and replace the fingerprint with the SHA-256 of the certificate signing the installed APK. For Play App Signing, use the app-signing certificate, not the upload certificate. Package identity remains `app.kitna`. Serve the real JSON over HTTPS with application/json and no redirects.
-4. Install an APK signed by that certificate, then run `adb shell pm verify-app-links --re-verify app.kitna` and inspect `adb shell pm get-app-links app.kitna`. Test a real link from another app on supported Android versions. Domain verification must succeed before calling links verified.
-5. Set a real install/distribution URL in the fallback HTML if desired. It intentionally does not invent a Play listing. The fallback shows a copyable group code/link and an Open Kitna button. After installing, reopen the original link or enter the group code. There is no automatic deferred-deep-link service.
+New shared URLs use one real static page:
 
-The static fallback validates token shape, uses textContent, does not request private group data and sends no analytics or token-bearing API requests. Avoid third-party scripts and query logging for invitation pages. Configure short cache lifetimes for revocation-sensitive previews; the backend is always authoritative at acceptance.
+- `https://mt-studio-dev.github.io/invite/#group/TOKEN_OR_CODE`
+- `https://mt-studio-dev.github.io/invite/#friend/TOKEN`
+
+Fragments keep bearer tokens out of the static host's HTTP requests. The page exists at `/invite/`, so these links work with GitHub Pages without catch-all rewrites or a 404. The parser also accepts previous HTTPS path routes and static query routes for compatibility; this hosting deployment does not promise arbitrary legacy path rewrites. Custom `app.kitna://join?token=...` and `app.kitna://friend?token=...` links and manual group codes remain supported.
+
+`hosting/invitations` contains editable HTML, CSS, JavaScript and tests. Run `python hosting/invitations/build_pages.py` to generate the four deployable files under `hosting/pages`. They mirror the official site: root `index.html`, `.nojekyll`, `.well-known/assetlinks.json`, and `invite/index.html`. The bundled page uses exact SHA-256 CSP hashes for its inline script/style, `connect-src 'none'`, no third-party scripts, no analytics, and no private-data requests. It validates routes and token shape and writes invitation text with `textContent`. The backend remains authoritative for expiry, revocation and acceptance; the static page never declares a token valid.
+
+The browser fallback matches Kitna's indigo/slate light and dark appearance. It offers Open Kitna, Copy invitation link, a manual group code when applicable, and the existing direct v0.7.1 development APK download. Android browsers receive a package-targeted native intent from the explicit Open Kitna action. After installation, reopen the saved original link or enter the group code. There is **no automatic deferred-installation service**. Update the source download URL only after a replacement APK asset is published, regenerate the bundle and republish `invite/index.html`.
+
+### Published certificate association
+
+`https://mt-studio-dev.github.io/.well-known/assetlinks.json` returns **HTTP 200**, `application/json`, without a redirect. It associates package `app.kitna` with the existing **development APK signing certificate**:
+
+```text
+89:72:63:79:34:02:89:5A:B3:DD:75:54:35:BB:15:45:56:4F:46:A3:EB:E3:72:47:73:48:96:EE:63:E1:88:95
+```
+
+Public read-only checks found the same association through Google's Digital Asset Links `statements:list` API. All four hosted files match their mirrored source bytes and both CSP hashes match the live script/style. Evidence, timestamp and hosted source commit are recorded in [hosting/verification-v0.7.2.json](../hosting/verification-v0.7.2.json). Re-run with `python hosting/invitations/verify_host.py`. These checks verify publication and public association retrieval. They do **not** establish the installed Android app's verified link state or a real two-account invitation acceptance.
+
+Native Chrome review of the live page also confirmed the copy action and both themes with a synthetic code. [Dark screenshot](screenshots/v0.7.2/invitation-web-dark.png) and [light review screenshot](screenshots/v0.7.2/invitation-web-light-review.png) are desktop browser captures at 80% zoom. The light capture includes the DevTools sidebar used to emulate the color preference. They are not Android screenshots and contain no real invitation.
+
+For another signing identity, use `hosting/invitations/assetlinks.template.json` with the SHA-256 certificate signing the installed APK. For Play App Signing, use the app-signing certificate, not the upload certificate. Do not overwrite the existing association until update compatibility is considered. The association must remain at the hostname root; a project Pages path such as `/Kitna/.well-known/assetlinks.json` does not qualify.
+
+### Android device checks still required
+
+Install an APK signed by the published certificate and containing the configured host. On an internet-connected Android 12+ device, request re-verification, wait for the asynchronous verifier, then inspect:
+
+```text
+adb shell pm verify-app-links --re-verify app.kitna
+adb shell pm get-app-links app.kitna
+adb shell am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d "https://mt-studio-dev.github.io/invite/#group/REAL_INVITATION_CODE"
+```
+
+The host must report `verified`. Check group and friend links from another application, explicit acceptance, a link opened before Google sign-in, and reopening after installation. Do not publish real bearer tokens in screenshots or logs. No physical-device verification was performed as part of hosting publication; the available phone had disconnected. See [Android verification](https://developer.android.com/training/app-links/verify-applinks), [website associations](https://developer.android.com/training/app-links/configure-assetlinks), and [Google statements.list](https://developers.google.com/digital-asset-links/reference/rest/v1/statements/list).
 
 ## Supabase
 

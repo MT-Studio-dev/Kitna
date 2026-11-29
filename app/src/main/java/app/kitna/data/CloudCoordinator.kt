@@ -6,12 +6,14 @@ import app.kitna.core.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.*
 import java.io.File
 import java.io.FileOutputStream
+import java.time.Instant
 
 data class CloudUiState(
     val session: CloudSession? = null, val busy: Boolean = false, val ready: Boolean? = null,
@@ -19,10 +21,20 @@ data class CloudUiState(
     val invitationsReady: Boolean = false, val openGroupId: String? = null,
     val collaborationReady: Boolean = false, val pendingInviteKind: String = "group",
     val friendInvitations: List<FriendInvitationStatus> = emptyList(),
-    val friendClaims: List<FriendIdentityClaim> = emptyList()
-)
+    val friendClaims: List<FriendIdentityClaim> = emptyList(),
+    val groupInvitations: List<GroupInvitationStatus> = emptyList(),
+    val activeChangeIds: Set<String> = emptySet(), val waitingChangeIds: Set<String> = emptySet(),
+    val retryableChangeIds: Set<String> = emptySet(), val inboxLoaded: Boolean = false
+) {
+    val incomingFriends get() = friendInvitations.filter { it.incoming && invitationIsPending(it.status, it.expiresAt) }
+    val incomingGroups get() = groupInvitations.filter { invitationIsPending("pending", it.expiresAt) }
+    val incomingInvitationCount get() = incomingFriends.size + incomingGroups.size
+}
 data class FriendInvitationStatus(val id: String, val name: String, val email: String, val incoming: Boolean, val status: String, val expiresAt: String)
 data class FriendIdentityClaim(val invitationId: String, val localPersonId: String, val accountName: String, val email: String, val userId: String)
+data class GroupInvitationStatus(val groupId: String, val name: String, val expiresAt: String = "")
+internal fun invitationIsPending(status: String, expiresAt: String, now: Instant = Instant.now()): Boolean = status == "pending" &&
+    (expiresAt.isBlank() || runCatching { Instant.parse(expiresAt).isAfter(now) }.getOrDefault(false))
 
 internal data class CloudServices(val http: CloudHttp, val auth: CloudAuth) {
     companion object { fun create(context: Context): CloudServices { val http = CloudHttp(); return CloudServices(http, CloudAuth(context, http)) } }
@@ -37,18 +49,28 @@ class CloudCoordinator internal constructor(context: Context, private val store:
     private val mutable = MutableStateFlow(CloudUiState())
     val state = mutable.asStateFlow()
     private val syncMutex = Mutex()
+    private val syncRequestMutex = Mutex()
+    private var inFlightSync: Deferred<Result<Unit>>? = null
+    private var followUpRequested = false
+    private var capturedChangeIds: Set<String> = emptySet()
     private var poll: Job? = null
     private var foreground = false
     private val json = SharedBooks.json
     private val invitationPreferences = app.getSharedPreferences("pending_invitations", Context.MODE_PRIVATE)
     private val friendPreferences = app.getSharedPreferences("friend_connections", Context.MODE_PRIVATE)
+    private val invitationLock = Any()
 
-    suspend fun initialize() {
-        val pendingToken = invitationPreferences.getString("token", null)
-        if (pendingToken != null) mutable.value = mutable.value.copy(pendingInvite = pendingToken, pendingInviteKind = invitationPreferences.getString("kind", "group") ?: "group")
+    suspend fun initialize() = syncMutex.withLock {
+        synchronized(invitationLock) {
+            val saved = invitationPreferences.all
+            val pendingToken = saved["token"] as? String
+            if (pendingToken != null) mutable.update { latest ->
+                if (latest.pendingInvite != null) latest else latest.copy(pendingInvite = pendingToken, pendingInviteKind = saved["kind"] as? String ?: "group")
+            }
+        }
         try {
             val session = auth.load()
-            mutable.value = mutable.value.copy(session = session)
+            mutable.update { latest -> latest.copy(session = session) }
             notifications.setActiveAccount(session?.id)
             if (session != null) {
                 store.update { current -> current.sharedGroups.filter { it.accountId != session.id }.map { it.accountId }.distinct()
@@ -56,21 +78,23 @@ class CloudCoordinator internal constructor(context: Context, private val store:
                 startPolling()
             }
         } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { mutable.value = mutable.value.copy(message = "The saved account could not be opened securely. Sign in with Google again; your ledger has been kept.") }
+        catch (_: Exception) { mutable.update { latest -> latest.copy(message = "The saved account could not be opened securely. Sign in with Google again; your ledger has been kept.") } }
     }
     suspend fun beginSignIn(): Result<String> = perform { auth.begin() }
     fun receive(uri: Uri) {
         val invitation = InvitationLinks.parse(uri)
         if (invitation != null) {
-            val persisted = invitationPreferences.edit().putString("token", invitation.token).putString("kind", invitation.kind).commit()
-            mutable.value = mutable.value.copy(pendingInvite = invitation.token, pendingInviteKind = invitation.kind, message = if (persisted) null else "This invitation could not be kept for restart. Keep the original link to open again.")
+            synchronized(invitationLock) {
+                val persisted = invitationPreferences.edit().putString("token", invitation.token).putString("kind", invitation.kind).commit()
+                mutable.update { latest -> latest.copy(pendingInvite = invitation.token, pendingInviteKind = invitation.kind, message = if (persisted) null else "This invitation could not be kept for restart. Keep the original link to open again.") }
+            }
             return
         }
         if (uri.scheme != "app.kitna") return
         if (uri.host == "group") {
-            mutable.value = mutable.value.copy(openGroupId = uri.getQueryParameter("id")?.takeIf { it.length in 1..200 })
+            mutable.update { latest -> latest.copy(openGroupId = uri.getQueryParameter("id")?.takeIf { it.length in 1..200 }) }
         } else if (uri.host in setOf("join", "friend")) {
-            mutable.value = mutable.value.copy(message = "This group invitation is invalid.")
+            mutable.update { latest -> latest.copy(message = "This group invitation is invalid.") }
         } else if (uri.host == "auth" && uri.path == "/callback") scope.launch {
             perform {
                 val fresh = auth.exchange(uri)
@@ -80,17 +104,22 @@ class CloudCoordinator internal constructor(context: Context, private val store:
                 if (oldAccount != fresh.user.id) store.update { SharedBooks.withoutSharedCache(it) }
                 auth.accept(fresh)
                 if (store.book.value?.people?.firstOrNull { it.id == "self" }?.name == "You") store.update { book -> book.copy(people = book.people.map { if (it.id == "self") it.copy(name = fresh.user.name) else it }) }
-                mutable.value = mutable.value.copy(session = fresh.user, friendClaims = emptyList(), friendInvitations = emptyList())
+                mutable.update { latest -> latest.copy(session = fresh.user, friendClaims = emptyList(), friendInvitations = emptyList(), groupInvitations = emptyList(), activeChangeIds = emptySet(), waitingChangeIds = emptySet(), retryableChangeIds = emptySet(), inboxLoaded = false) }
                 notifications.setActiveAccount(fresh.user.id)
                 startPolling()
                 syncWork()
             }
         }
     }
-    fun clearGroupNavigation() { mutable.value = mutable.value.copy(openGroupId = null) }
-    fun dismissInvitation() {
+    fun clearGroupNavigation() { mutable.update { latest -> latest.copy(openGroupId = null) } }
+    fun dismissInvitation() = synchronized(invitationLock) { clearPendingInvitation() }
+    private fun dismissAcceptedInvitation(token: String, kind: String) = synchronized(invitationLock) {
+        if (mutable.value.pendingInvite == token && mutable.value.pendingInviteKind == kind) clearPendingInvitation()
+    }
+    /** All callers hold invitationLock; a completed request cannot erase a newer received link. */
+    private fun clearPendingInvitation() {
         invitationPreferences.edit().clear().commit()
-        mutable.value = mutable.value.copy(pendingInvite = null)
+        mutable.update { latest -> latest.copy(pendingInvite = null) }
     }
     fun setForeground(value: Boolean) { foreground = value; if (value) startPolling() else { poll?.cancel(); poll = null } }
     private fun startPolling() {
@@ -102,13 +131,41 @@ class CloudCoordinator internal constructor(context: Context, private val store:
             }
         }
     }
-    fun requestSync() { if (mutable.value.session != null) scope.launch { sync() } }
+    fun requestSync() { if (mutable.value.session != null) scope.launch(start = CoroutineStart.UNDISPATCHED) { requestSyncPass(savedChange = true) } }
     suspend fun <T> exclusive(action: suspend () -> T): T = syncMutex.withLock { action() }
 
-    suspend fun sync(): Result<Unit> = perform {
+    /** Foreground, save-triggered and explicit requests join the same in-flight pass. */
+    suspend fun sync(): Result<Unit> = requestSyncPass(savedChange = false)
+    private suspend fun requestSyncPass(savedChange: Boolean): Result<Unit> {
+        val request = syncRequestMutex.withLock {
+            val current = inFlightSync?.takeIf { it.isActive }
+            if (current != null) { if (savedChange) followUpRequested = true; current }
+            else scope.async(start = CoroutineStart.LAZY) { syncPasses() }.also { inFlightSync = it; it.start() }
+        }
+        return request.await()
+    }
+    private suspend fun syncPasses(): Result<Unit> {
+        val thisJob = currentCoroutineContext()[Job]
+        try {
+            while (true) {
+                val result = syncOnce()
+                val again = syncRequestMutex.withLock {
+                    val unseen = store.book.value?.pendingChanges.orEmpty().any { it.accountId == mutable.value.session?.id && it.error == null && it.id !in capturedChangeIds }
+                    val needed = result.isSuccess && followUpRequested && unseen
+                    followUpRequested = false; capturedChangeIds = emptySet()
+                    if (!needed && inFlightSync === thisJob) inFlightSync = null
+                    needed
+                }
+                if (!again) return result
+            }
+        } finally {
+            withContext(NonCancellable) { syncRequestMutex.withLock { if (inFlightSync === thisJob) { inFlightSync = null; followUpRequested = false; capturedChangeIds = emptySet() } } }
+        }
+    }
+    private suspend fun syncOnce(): Result<Unit> = perform {
         val status = http.json("POST", "/rest/v1/rpc/kitna_status", body = buildJsonObject {}).jsonObject
         check(status["ready"]?.jsonPrimitive?.booleanOrNull == true) { "Shared-group database setup is incomplete." }
-        mutable.value = mutable.value.copy(ready = true, invitationsReady = (status["schemaVersion"]?.jsonPrimitive?.intOrNull ?: 1) >= 2, collaborationReady = (status["schemaVersion"]?.jsonPrimitive?.intOrNull ?: 1) >= 3)
+        mutable.update { latest -> latest.copy(ready = true, invitationsReady = (status["schemaVersion"]?.jsonPrimitive?.intOrNull ?: 1) >= 2, collaborationReady = (status["schemaVersion"]?.jsonPrimitive?.intOrNull ?: 1) >= 3) }
         if (mutable.value.session != null) syncWork()
     }
     private suspend fun rpc(name: String, body: JsonObject): JsonElement {
@@ -146,9 +203,9 @@ class CloudCoordinator internal constructor(context: Context, private val store:
         require(result["error"] == null) { result["message"]?.jsonPrimitive?.contentOrNull ?: "This group code is invalid or expired." }
         val snapshot = json.decodeFromJsonElement<SharedSnapshot>(result)
         apply(snapshot)
-        dismissInvitation()
+        dismissAcceptedInvitation(token, "group")
         val localId = store.book.value?.sharedGroups?.find { it.remoteId == snapshot.group.id }?.groupId
-        mutable.value = mutable.value.copy(openGroupId = localId)
+        mutable.update { latest -> latest.copy(openGroupId = localId) }
         downloadPhotos(snapshot)
         syncWork()
     }
@@ -157,12 +214,20 @@ class CloudCoordinator internal constructor(context: Context, private val store:
             require(it["error"] == null) { it["message"]?.jsonPrimitive?.contentOrNull ?: "This invitation is invalid or expired." }
         }
     }
-    suspend fun groupInvitations(): Result<JsonArray> = perform { rpc("kitna_group_invitations", buildJsonObject {}).jsonArray }
+    suspend fun groupInvitations(): Result<JsonArray> = perform { refreshGroupInvitations() }
+    private suspend fun refreshGroupInvitations(): JsonArray {
+        val rows = rpc("kitna_group_invitations", buildJsonObject {}).jsonArray
+        val invitations = rows.map { item -> val row = item.jsonObject
+            GroupInvitationStatus(row.getValue("groupId").jsonPrimitive.content, row["name"]?.jsonPrimitive?.contentOrNull ?: "Group invitation", row["expiresAt"]?.jsonPrimitive?.contentOrNull.orEmpty())
+        }.distinctBy { it.groupId }
+        mutable.update { latest -> latest.copy(groupInvitations = invitations) }
+        return rows
+    }
     suspend fun acceptGroupEmail(groupId: String): Result<Unit> = perform {
         val snapshot = json.decodeFromJsonElement<SharedSnapshot>(rpc("kitna_accept_group_email", buildJsonObject { put("p_group_id", groupId) }))
         apply(snapshot)
         val localId = store.book.value?.sharedGroups?.find { it.remoteId == snapshot.group.id }?.groupId
-        mutable.value = mutable.value.copy(openGroupId = localId)
+        mutable.update { latest -> latest.copy(openGroupId = localId, groupInvitations = latest.groupInvitations.filterNot { it.groupId == groupId }) }
     }
     suspend fun addMembers(groupId: String, personIds: Set<String>): Result<Unit> = perform {
         val link = memberLink(groupId)
@@ -200,7 +265,7 @@ class CloudCoordinator internal constructor(context: Context, private val store:
         val peer = if (token != null) rpc("kitna_accept_friend_invite", buildJsonObject { put("p_token", token) }).jsonObject
             else rpc("kitna_accept_friend_email", buildJsonObject { put("p_id", requireNotNull(invitationId)) }).jsonObject
         connectFriend(peer)
-        if (token != null) dismissInvitation()
+        if (token != null) dismissAcceptedInvitation(token, "friend")
         refreshFriends()
     }
     suspend fun revokeFriendInvitation(id: String): Result<Unit> = perform {
@@ -229,7 +294,7 @@ class CloudCoordinator internal constructor(context: Context, private val store:
             val confirmed = inviteId?.let { friendPreferences.getString("${account.id}:confirmed:$it", null) } == remoteId
             if (historical.accountId.isEmpty() && !verifiedEmailMatches && !confirmed) {
                 val claim = FriendIdentityClaim(requireNotNull(inviteId), historical.id, label, email, remoteId)
-                mutable.value = mutable.value.copy(friendClaims = mutable.value.friendClaims.filterNot { it.invitationId == inviteId } + claim)
+                mutable.update { latest -> latest.copy(friendClaims = latest.friendClaims.filterNot { it.invitationId == inviteId } + claim) }
                 return
             }
         }
@@ -251,12 +316,12 @@ class CloudCoordinator internal constructor(context: Context, private val store:
     }
     private suspend fun refreshFriends() {
         val result = rpc("kitna_friends", buildJsonObject {}).jsonObject
-        mutable.value = mutable.value.copy(friendClaims = emptyList())
+        mutable.update { latest -> latest.copy(friendClaims = emptyList()) }
         result["friends"]?.jsonArray?.forEach { connectFriend(it.jsonObject) }
         val pending = result["invitations"]?.jsonArray.orEmpty().map { value -> val row = value.jsonObject
             FriendInvitationStatus(row.getValue("id").jsonPrimitive.content, row["name"]?.jsonPrimitive?.contentOrNull ?: "Friend", row["email"]?.jsonPrimitive?.contentOrNull.orEmpty(), row["incoming"]?.jsonPrimitive?.booleanOrNull == true, row["status"]?.jsonPrimitive?.contentOrNull ?: "pending", row["expiresAt"]?.jsonPrimitive?.contentOrNull.orEmpty())
         }
-        mutable.value = mutable.value.copy(friendInvitations = pending)
+        mutable.update { latest -> latest.copy(friendInvitations = pending) }
     }
     suspend fun groupCode(groupId: String): Result<Pair<String, String>> = perform {
         require(mutable.value.invitationsReady) { "Group codes need the v0.6 database update. Ask the project owner to run the invitation migration, then sync again." }
@@ -294,7 +359,7 @@ class CloudCoordinator internal constructor(context: Context, private val store:
         store.update { SharedBooks.withoutSharedCache(it) }
         auth.clear()
         notifications.setActiveAccount(null)
-        mutable.value = mutable.value.copy(session = null, message = "Signed out. Local groups have been kept.", lastSync = null, friendInvitations = emptyList(), friendClaims = emptyList())
+        mutable.update { latest -> latest.copy(session = null, message = "Signed out. Local groups have been kept.", lastSync = null, friendInvitations = emptyList(), friendClaims = emptyList(), groupInvitations = emptyList(), activeChangeIds = emptySet(), waitingChangeIds = emptySet(), retryableChangeIds = emptySet(), inboxLoaded = false) }
     }
     suspend fun removeMember(groupId: String, localPersonId: String): Result<Unit> = perform {
         val link = memberLink(groupId)
@@ -322,11 +387,13 @@ class CloudCoordinator internal constructor(context: Context, private val store:
     }
     private suspend fun syncWork() {
         val account = checkNotNull(mutable.value.session)
-        if (mutable.value.collaborationReady) refreshFriends()
+        if (mutable.value.collaborationReady) { refreshFriends(); refreshGroupInvitations(); mutable.update { latest -> latest.copy(inboxLoaded = true) } }
         val pending = store.book.value?.pendingChanges.orEmpty().filter { it.accountId == account.id && it.error == null }
+        syncRequestMutex.withLock { capturedChangeIds = pending.map { it.id }.toSet() }
         for (change in pending) {
             if (store.book.value?.pendingChanges?.find { it.id == change.id }?.error != null) continue
             val link = store.book.value?.sharedGroups?.find { it.groupId == change.groupId && it.accountId == account.id } ?: continue
+            mutable.update { latest -> latest.copy(activeChangeIds = setOf(change.id), waitingChangeIds = latest.waitingChangeIds - change.id, retryableChangeIds = latest.retryableChangeIds - change.id) }
             try {
                 val result: JsonElement
                 if (change.kind == "share") {
@@ -358,7 +425,7 @@ class CloudCoordinator internal constructor(context: Context, private val store:
                             conflict = failure.code == "40001") else it
                     }) }
                 } else throw failure
-            }
+            } finally { mutable.update { latest -> latest.copy(activeChangeIds = emptySet()) } }
         }
         val known = store.book.value?.sharedGroups.orEmpty().filter { it.accountId == account.id && it.snapshot != null }
             .associate { it.remoteId to JsonPrimitive(it.snapshot!!.revision) }
@@ -372,7 +439,8 @@ class CloudCoordinator internal constructor(context: Context, private val store:
         }) }
         // Retry receipt downloads even if the group's metadata revision is unchanged.
         store.book.value?.sharedGroups.orEmpty().filter { it.accountId == account.id && !it.revoked }.mapNotNull { it.snapshot }.forEach { downloadPhotos(it) }
-        mutable.value = mutable.value.copy(ready = true, lastSync = System.currentTimeMillis())
+        val pendingIds = store.book.value?.pendingChanges.orEmpty().map { it.id }.toSet()
+        mutable.update { latest -> latest.copy(ready = true, lastSync = System.currentTimeMillis(), waitingChangeIds = latest.waitingChangeIds.intersect(pendingIds), retryableChangeIds = latest.retryableChangeIds.intersect(pendingIds)) }
     }
     private suspend fun apply(snapshot: SharedSnapshot, acknowledged: String? = null) {
         val id = checkNotNull(mutable.value.session).id
@@ -431,16 +499,19 @@ class CloudCoordinator internal constructor(context: Context, private val store:
         } finally { pending.delete() }
     }
     private suspend fun <T> perform(action: suspend () -> T): Result<T> = syncMutex.withLock {
-        mutable.value = mutable.value.copy(busy = true, message = null)
+        mutable.update { latest -> latest.copy(busy = true, message = null) }
         try { Result.success(withContext(Dispatchers.IO) { action() }) }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) {
+            val pending = store.book.value?.pendingChanges.orEmpty().filter { it.accountId == mutable.value.session?.id && it.error == null }.map { it.id }.toSet()
+            if (failure is java.io.IOException) mutable.update { latest -> latest.copy(waitingChangeIds = latest.waitingChangeIds + pending, retryableChangeIds = latest.retryableChangeIds + pending) }
+            else if (failure is CloudFailure && (failure.status == 429 || failure.status >= 500)) mutable.update { latest -> latest.copy(retryableChangeIds = latest.retryableChangeIds + pending) }
             val text = when (failure) {
                 is java.io.IOException -> "Could not connect. Your saved records and pending changes are kept; retry when online."
                 else -> failure.message ?: "Could not complete the shared-group request."
             }
-            mutable.value = mutable.value.copy(message = text, ready = if (failure is CloudFailure && failure.code == "PGRST202") false else mutable.value.ready)
+            mutable.update { latest -> latest.copy(message = text, ready = if (failure is CloudFailure && failure.code == "PGRST202") false else latest.ready) }
             Result.failure(IllegalStateException(text, failure))
-        } finally { mutable.value = mutable.value.copy(busy = false) }
+        } finally { mutable.update { latest -> latest.copy(busy = false) } }
     }
 }

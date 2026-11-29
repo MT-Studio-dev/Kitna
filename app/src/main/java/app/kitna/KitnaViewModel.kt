@@ -34,9 +34,9 @@ class KitnaViewModel(application: Application) : AndroidViewModel(application) {
         catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { error.value = "Could not load your records. Your stored data has been kept. ${failure.message.orEmpty()}" }
     } }
-    private suspend fun mutate(transform: (Book) -> Book): Result<Unit> = commandMutex.withLock {
+    private suspend fun mutate(captureQueued: ((Book) -> Unit)? = null, transform: (Book) -> Book): Result<Unit> = commandMutex.withLock {
         mutableSaving.value = true
-        try { store.update { current -> SharedBooks.queueChanges(current, transform(current), cloud.state.value.session?.id) }; cloud.requestSync(); Result.success(Unit) }
+        try { store.update { current -> SharedBooks.queueChanges(current, transform(current), cloud.state.value.session?.id).also { queued -> captureQueued?.invoke(queued) } }; cloud.requestSync(); Result.success(Unit) }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { Result.failure(failure) }
         finally { mutableSaving.value = false }
@@ -60,20 +60,34 @@ class KitnaViewModel(application: Application) : AndroidViewModel(application) {
         require(original==null || it.sharedGroups.none { link -> link.groupId==expense.groupId } || it.expenses.find { e -> e.id==expense.id }==original) { "This expense changed on another phone. Your draft is kept; reopen the latest expense before saving." }
         BookActions.saveExpense(it, expense)
     }
-    suspend fun deleteExpense(expense: Expense) = mutate {
-        require(it.sharedGroups.none { link -> link.groupId==expense.groupId } || it.expenses.find { e -> e.id==expense.id }==expense) { "This expense changed on another phone. Review it before deleting." }
-        BookActions.deleteExpense(it, expense.id)
+    suspend fun deleteExpense(expense: Expense): Result<ExpenseDeletionToken> {
+        var deletedOriginal: Expense? = null
+        var token: ExpenseDeletionToken? = null
+        return mutate(captureQueued = { queued -> token = DeletionUndo.captureExpense(queued, requireNotNull(deletedOriginal)) }) {
+            val current = requireNotNull(it.expenses.find { value -> value.id == expense.id }) { "Expense no longer exists." }
+            require(it.sharedGroups.none { link -> link.groupId == current.groupId } || current == expense) { "This expense changed on another phone. Review it before deleting." }
+            deletedOriginal = current
+            BookActions.deleteExpense(it, expense.id)
+        }.map { requireNotNull(token) }
     }
     suspend fun restoreExpense(id: String) = mutate { BookActions.restoreExpense(it, id) }
+    suspend fun undoExpenseDeletion(token: ExpenseDeletionToken) = mutate { DeletionUndo.expense(it, token) }
+    suspend fun undoSettlementDeletion(token: SettlementDeletionToken) = mutate { DeletionUndo.settlements(it, token) }
     suspend fun saveSettlement(settlement: Settlement, original: Settlement? = null) = mutate {
         require(original==null || it.sharedGroups.none { link -> link.groupId==settlement.groupId } || it.settlements.find { s -> s.id==settlement.id }==original) { "This repayment changed on another phone. Reopen the latest repayment before saving." }
         BookActions.saveSettlement(it, settlement)
     }
     suspend fun saveDirectSettlement(settlement: Settlement, friendId: String) = mutate { BookActions.saveDirectSettlement(it, settlement, friendId) }
-    suspend fun deleteSettlement(id: String, original: Settlement? = null) = mutate {
-        val current = requireNotNull(it.settlements.find { value -> value.id == id }) { "Repayment no longer exists." }
-        require(original == null || it.sharedGroups.none { link -> link.groupId == current.groupId } || current == original) { "This repayment changed on another phone. Review the latest version before deleting it." }
-        BookActions.deleteSettlement(it, id)
+    suspend fun saveFriendSettlement(plan: FriendSettlementPlan) = mutate { FriendSettlements.save(it, plan) }
+    suspend fun deleteSettlement(id: String, original: Settlement? = null): Result<SettlementDeletionToken> {
+        var deletedOriginal: Settlement? = null
+        var token: SettlementDeletionToken? = null
+        return mutate(captureQueued = { queued -> token = DeletionUndo.captureSettlements(queued, listOf(requireNotNull(deletedOriginal))) }) {
+            val current = requireNotNull(it.settlements.find { value -> value.id == id }) { "Repayment no longer exists." }
+            require(original == null || it.sharedGroups.none { link -> link.groupId == current.groupId } || current == original) { "This repayment changed on another phone. Review the latest version before deleting it." }
+            deletedOriginal = current
+            BookActions.deleteSettlement(it, id)
+        }.map { requireNotNull(token) }
     }
     suspend fun comment(expense: Expense, text: String, authorId: String = "self") = mutate { BookActions.comment(it, expense.id, text, authorId) }
     suspend fun saveComment(comment: Comment) = mutate { BookActions.saveComment(it, comment) }

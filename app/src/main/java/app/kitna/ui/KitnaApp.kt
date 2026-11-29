@@ -78,6 +78,12 @@ import java.time.LocalDate
     fun clearNavigation(){tab="Groups";route="main";returnRoute="main";detailReturn="main";groupId=null;personId=null;expenseId=null;settlementId=null;query="";search=false;filter=ExpenseFilter();archived=false}
     fun detail(e:Expense){expenseId=e.id;detailReturn=route;route="expenseDetail"}
     fun notify(result:Result<Unit>,message:String){scope.launch{snackbar.showSnackbar(result.fold({message},{it.message?:"Could not complete that"}))}}
+    fun offerUndo(message:String,restore:suspend ()->Result<Unit>){scope.launch{
+        snackbar.currentSnackbarData?.dismiss()
+        if(snackbar.showSnackbar(message,actionLabel="Undo",withDismissAction=true,duration=SnackbarDuration.Short)==SnackbarResult.ActionPerformed){
+            restore().onFailure{snackbar.showSnackbar(it.message?:"Could not restore this record. Open Recently deleted to review it.")}
+        }
+    }}
     fun reportFailure(failure:Throwable,fallback:String) {
         val message=failure.message ?: fallback
         if(vm.book.value==null) vm.error.value=message
@@ -98,6 +104,7 @@ import java.time.LocalDate
     }
     fun restore(){importBackup.launch(arrayOf("application/zip","application/x-zip-compressed","application/json","text/plain","application/octet-stream"))}
     val b=book
+    Box(Modifier.fillMaxSize()){
     Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
         if(b==null)Column(Modifier.fillMaxSize().safeDrawingPadding(),horizontalAlignment=androidx.compose.ui.Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
             if(error==null){CircularProgressIndicator();Text("Opening your records…",Modifier.padding(20.dp))}
@@ -105,6 +112,7 @@ import java.time.LocalDate
         }else if(onboarding)OnboardingScreen(onComplete={name->if(!onboardingBusy){onboardingBusy=true;scope.launch{try{vm.renameSelf(name).onSuccess{finishOnboarding()}.onFailure{onboardingError=it.message}}finally{onboardingBusy=false}}}},onSignIn={if(!onboardingBusy){onboardingBusy=true;scope.launch{try{vm.cloud.beginSignIn().onSuccess{url->runCatching{context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}.onSuccess{finishOnboarding()}.onFailure{onboardingError="Enable a browser to continue with Google."}}.onFailure{onboardingError=it.message}}finally{onboardingBusy=false}}}},busy=onboardingBusy,error=onboardingError)
         else when(route){
             "invitation"->InvitationScreen(vm,onClose={route="main"},onFriendAccepted={tab="Friends";route="main"})
+            "invitations"->InvitationsPanel(vm){route=returnRoute}
             "addFriends"->AddFriendsScreen(b,vm,onClose={route=returnRoute},onAccount={edit("shared","addFriends")})
             "addMembers"->AddFriendsScreen(b,vm,group=b.groups.find{it.id==groupId},onClose={route=returnRoute},onAccount={edit("shared","addMembers")})
             "shared"->SharedAccountScreen(b,vm,groupId){route=if(returnRoute=="group"&&vm.book.value?.groups?.none{it.id==groupId}==true)"main" else returnRoute}
@@ -113,14 +121,14 @@ import java.time.LocalDate
             "notifications"->NotificationSettingsScreen { route="settings" }
             "about"->AboutScreen(onBack={route=returnRoute})
             "help"->HelpScreen(onBack={route=returnRoute},syncStatus=if(cloud.session==null)"Local records" else "Google account connected · ${b.pendingChanges.size} pending changes",onShowOnboarding={onboarding=true})
-            "expenseEdit"->ExpenseEditor(b,b.expenses.find{it.id==expenseId},groupId,vm,duplicate=duplicateExpense,onSaved={scope.launch{snackbar.showSnackbar("Expense saved")}}){route=returnRoute}
+            "expenseEdit"->ExpenseEditor(b,b.expenses.find{it.id==expenseId},groupId,vm,duplicate=duplicateExpense,onSaved={id->scope.launch{vm.book.value?.let{saved->snackbar.showSnackbar(expenseSavedMessage(saved,id,vm.cloud.state.value))}}}){route=returnRoute}
             "groupEdit"->GroupEditor(b,b.groups.find{it.id==groupId},vm,onCreated={id,share->groupId=id;tab="Groups";route="group";query="";filter=ExpenseFilter();createdGroupOptions=true}){route=if(returnRoute=="group"&&vm.book.value?.groups?.none{it.id==groupId}!=false)"main" else returnRoute}
             "friendEdit"->PersonEditor(b,b.people.find{it.id==personId},vm){route=if(returnRoute=="friend"&&vm.book.value?.people?.none{it.id==personId}!=false)"main" else returnRoute}
             "settlementEdit"->{
                 val pair=if(returnRoute=="friend")b.groups.find{it.id==groupId}?.let{Accounting.transfers(b,it.id)}?.firstOrNull{(it.from=="self"&&it.to==personId)||(it.to=="self"&&it.from==personId)}else null
-                SettlementEditor(b,b.settlements.find{it.id==settlementId},groupId,pair?.from?:if(returnRoute=="friend")"self" else null,pair?.to?:if(returnRoute=="friend")personId else null,vm){route=returnRoute}
+                SettlementEditor(b,b.settlements.find{it.id==settlementId},groupId,pair?.from?:if(returnRoute=="friend")"self" else null,pair?.to?:if(returnRoute=="friend")personId else null,vm,onDeleted={originals->offerUndo("Repayment deleted"){vm.undoSettlementDeletion(originals)}}){route=returnRoute}
             }
-            "expenseDetail"->ExpenseDetails(b,expenseId.orEmpty(),vm,onEdit={expenseId=it.id;groupId=it.groupId;edit("expenseEdit","expenseDetail")},onDuplicate={expenseId=it.id;groupId=it.groupId;edit("expenseEdit","expenseDetail");duplicateExpense=true}){route=detailReturn}
+            "expenseDetail"->ExpenseDetails(b,expenseId.orEmpty(),vm,onEdit={expenseId=it.id;groupId=it.groupId;edit("expenseEdit","expenseDetail")},onDuplicate={expenseId=it.id;groupId=it.groupId;edit("expenseEdit","expenseDetail");duplicateExpense=true},onDeleted={original->offerUndo("Expense deleted"){vm.undoExpenseDeletion(original)}}){route=detailReturn}
             "tripSummary"->{
                 val trip=b.groups.find{it.id==groupId}
                 if(trip!=null)TripSummaryScreen(b,trip){route="group"}
@@ -163,7 +171,7 @@ import java.time.LocalDate
                                 if(ledgers.isEmpty())item{EmptyState("Split a bill with friends","Choose friends when adding an expense. A group is optional.")}
                                 ledgers.forEach{ledger->
                                     item(key="ledger:${ledger.id}"){ListItem(headlineContent={Text(if(ledger.members.size==1)"Personal expenses" else ledger.members.filter{it!="self"}.joinToString{b.personName(it)})},supportingContent={Text("No group")},trailingContent={if(ledger.members.size>1)ActionIcon("share","Share expenses"){groupId=ledger.id;edit("shared","nonGroup")}})}
-                                    expenseRows(b,filtered.filter{it.groupId==ledger.id},::detail,keyPrefix="ledger:${ledger.id}:")
+                                    expenseRows(b,filtered.filter{it.groupId==ledger.id},::detail,keyPrefix="ledger:${ledger.id}:",cloudState=cloud,onRetry={vm.cloud.requestSync()},onReview={groupId=it.groupId;edit("shared")})
                                 }
                             }
                             route=="group"||route=="friend"->{
@@ -175,8 +183,7 @@ import java.time.LocalDate
                                         if(route=="group"&&group!=null)Accounting.balances(b,group.id)["self"]?:0 else balances[personId]?:0,
                                         onSettle={
                                             settlementId=null
-                                            if(route=="friend")groupId=relevant.firstOrNull{g->!g.archived&&Accounting.transfers(b,g.id).any{t->(t.from=="self"&&t.to==personId)||(t.to=="self"&&t.from==personId)}}?.id
-                                                ?:relevant.firstOrNull{!it.archived&&it.kind=="Direct"}?.id?:"friend:$personId"
+                                            if(route=="friend")groupId="friend:$personId"
                                             edit("settlementEdit")
                                         },onBalances={balanceSheet=true},archived=route=="group"&&group?.archived==true,hasDebts=hasDebts,appearance=if(route=="group")group else null,onSummary=if(route=="group")({route="tripSummary"})else null,onBudget=if(route=="group")({edit("groupEdit")})else null,onMembers=if(route=="group")({edit("groupSettings")})else null
                                     )
@@ -187,18 +194,20 @@ import java.time.LocalDate
                                     if(route=="friend")TextButton({scope.launch{vm.ensureDirectGroup(personId.orEmpty()).onSuccess{groupId=it;edit("shared","friend")}.onFailure{snackbar.showSnackbar(it.message?:"Could not open expenses")}}},Modifier.padding(horizontal=16.dp).heightIn(min=48.dp)){Text("Share expenses with ${friend?.name?:"friend"}")}
                                     FilterBar(filtered.size,filter.active){filters=true}
                                 }
-                                expenseRows(b,filtered,::detail)
+                                expenseRows(b,filtered,::detail,cloudState=cloud,onRetry={vm.cloud.requestSync()},onReview={groupId=it.groupId;edit("shared")})
                                 val payments=b.settlements.filter{!it.deleted&&(route!="group"||it.groupId==groupId)&&(route!="friend"||it.from==personId||it.to==personId)}.sortedByDescending{it.date}
                                 if(payments.isNotEmpty())item{SectionLabel("Repayments")}
-                                items(payments,key={"payment:${it.id}"}){s->ListItem(modifier=Modifier.clickable{settlementId=s.id;edit("settlementEdit")},headlineContent={Text("${b.personName(s.from)} paid ${b.personName(s.to)}")},supportingContent={Text("${s.date} · ${s.method}")},trailingContent={Text(money(s.amount),color=Owed)},leadingContent={Glyph("check",color=Owed)})}
+                                items(payments,key={"payment:${it.id}"}){s->ListItem(modifier=Modifier.clickable{settlementId=s.id;edit("settlementEdit")},headlineContent={Text("${b.personName(s.from)} paid ${b.personName(s.to)}")},supportingContent={Text((if(route=="friend")b.groups.find{it.id==s.groupId}?.let{if(it.isNonGroup)"No group · " else "${it.name} · "}.orEmpty()else "")+"${s.date} · ${s.method}"+if(s.reference.startsWith("Allocated portion of one payment."))" · Payment portion" else "")},trailingContent={Text(money(s.amount),color=Owed)},leadingContent={Glyph("check",color=Owed)})}
                             }
                             tab=="Friends"->{
+                                item(key="friend-invitations"){InvitationsBanner(cloud){edit("invitations")}}
                                 item{OverallSummary(balances);Row{TextButton({personId=null;edit("addFriends")},Modifier.padding(horizontal=16.dp).heightIn(min=48.dp)){Glyph("add",color=MaterialTheme.colorScheme.primary);Spacer(Modifier.width(8.dp));Text("Add friends")};TextButton({groupId=null;route="nonGroup"},Modifier.heightIn(min=48.dp)){Text("Non-group expenses")}}}
                                 val people=b.people.filter{it.id!="self"&&it.name.contains(query,true)}.sortedBy{it.name.lowercase()}
                                 if(people.isEmpty())item{EmptyState("Keep money simple","Add a friend to track what you owe each other.","Add friends"){personId=null;edit("addFriends")}}
                                 items(people,key={it.id}){p->val net=balances[p.id]?:0;val pending=cloud.friendInvitations.any{!it.incoming&&it.status=="pending"&&it.email.isNotEmpty()&&it.email.equals(p.email,true)};ListItem(modifier=Modifier.clickable{personId=p.id;groupId=null;route="friend";query="";filter=ExpenseFilter()},leadingContent={Avatar(p.name)},headlineContent={Text(p.name,fontWeight=FontWeight.Medium)},supportingContent={Text((if(net<0)"You owe ${p.name} ${money(-net)}" else if(net>0)"${p.name} owes you ${money(net)}" else "Settled up")+if(pending)" · Invited" else "",style=MaterialTheme.typography.bodyMedium)},trailingContent={Glyph("chevron")});HorizontalDivider(Modifier.padding(start=80.dp),thickness=0.5.dp)}
                             }
                             tab=="Groups"->{
+                                item(key="group-invitations"){InvitationsBanner(cloud){edit("invitations")}}
                                 item{OverallSummary(balances);Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Text("Your groups",Modifier.weight(1f),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant);TextButton({groupId=null;edit("shared")}){Text("Join group")};FilterChip(archived,{archived=!archived},label={Text("Show archived")})}}
                                 val groups=b.groups.filter{!it.isNonGroup&&(archived||!it.archived)&&it.name.contains(query,true)}.sortedBy{it.name.lowercase()}
                                 if(groups.isEmpty())item{EmptyState("Life's better together","Trips, home, dinner plans — keep every shared expense in a group.","Start a group"){groupId=null;edit("groupEdit")}}
@@ -218,6 +227,8 @@ import java.time.LocalDate
                 }
             }
         }
+    }
+    if(route !in setOf("main","group","friend","nonGroup","reports","trash"))SnackbarHost(snackbar,Modifier.align(androidx.compose.ui.Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(horizontal=12.dp,vertical=8.dp))
     }
     if(filters&&b!=null)FiltersDialog(b,filter,{filter=it}){filters=false}
     if(createdGroupOptions&&b!=null)ModalBottomSheet(onDismissRequest={createdGroupOptions=false}){Column(Modifier.fillMaxWidth().padding(24.dp).navigationBarsPadding(),verticalArrangement=Arrangement.spacedBy(12.dp)){Text("${b.groupName(groupId.orEmpty())} is ready",style=MaterialTheme.typography.titleLarge);Button({createdGroupOptions=false;edit("addMembers","group")},Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Add friends")};OutlinedButton({createdGroupOptions=false;edit("shared","group")},Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Share invite link")};TextButton({createdGroupOptions=false},Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Skip for now")}}}

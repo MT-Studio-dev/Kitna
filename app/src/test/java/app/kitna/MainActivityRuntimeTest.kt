@@ -9,6 +9,7 @@ import app.kitna.core.Book
 import app.kitna.core.Person
 import app.kitna.core.Group
 import app.kitna.core.Expense
+import app.kitna.core.Settlement
 import app.kitna.data.LocalStore
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -66,6 +67,35 @@ class MainActivityRuntimeTest {
         compose.onNodeWithText("Log in").assertDoesNotExist()
     }
 
+    @Test fun deletingRepaymentOffersUndoAfterReturningToFriendHistory() {
+        waitForText("Groups")
+        val vm = ViewModelProvider(compose.activity)[KitnaViewModel::class.java]
+        val payment = Settlement("payment", "trip", "alex", "self", 2500)
+        val initial = Book(people = listOf(Person("self", "You"), Person("alex", "Alex")),
+            groups = listOf(Group("trip", "Trip", listOf("self", "alex"))),
+            expenses = listOf(Expense("bill", "trip", "Dinner", 10000, mapOf("self" to 10000L), mapOf("alex" to 10000L))),
+            settlements = listOf(payment))
+        runBlocking { vm.store.replace(initial) }
+        tab("Friends")
+        waitForText("Alex")
+        compose.onNodeWithText("Alex").performClick()
+        waitForText("Alex paid You")
+        compose.onNodeWithText("Alex paid You").performClick()
+        compose.onNodeWithContentDescription("More repayment options").performClick()
+        compose.onNodeWithText("Delete repayment").performScrollTo().performClick()
+        compose.onNodeWithText("Delete").performClick()
+        waitForText("Undo")
+        compose.waitUntil(10_000) { vm.book.value?.settlements?.singleOrNull()?.deleted == true }
+        compose.onNodeWithText("Undo").performClick()
+        compose.waitUntil(10_000) { vm.book.value?.settlements?.singleOrNull()?.deleted == false }
+        val stored = LocalStore(compose.activity)
+        try {
+            runBlocking { stored.load() }
+            assertEquals(listOf(payment), stored.book.value!!.settlements)
+            assertEquals(Accounting.friendBalances(initial), Accounting.friendBalances(stored.book.value!!))
+        } finally { stored.close() }
+    }
+
     @Test fun friendAndDirectExpenseSaveThenEditThroughTheInterface() {
         waitForText("Groups")
         tab("Friends")
@@ -115,7 +145,8 @@ class MainActivityRuntimeTest {
         compose.onNodeWithText("Delete expense").performScrollTo().performClick()
         compose.onNodeWithText("Delete").performClick()
         waitForText("Restore expense")
-        compose.onNodeWithText("Restore expense").performScrollTo().performClick()
+        waitForText("Undo")
+        compose.onNodeWithText("Undo").performClick()
         compose.waitUntil(10_000) { vm.book.value?.expenses?.singleOrNull()?.deleted == false }
         val finalStore = LocalStore(compose.activity)
         try {

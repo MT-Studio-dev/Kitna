@@ -6,6 +6,19 @@ import org.junit.Test
 import java.util.UUID
 
 class SharedBooksTest {
+    @Test fun deleteThenUndoRetainsOrderedDurableCommandsAndVersionChecks() {
+        val (shared, _) = accepted()
+        val original = shared.expenses.single { it.id == bill.id }
+        val deleted = SharedBooks.queueChanges(shared, BookActions.deleteExpense(shared, original.id), owner)
+        val token = DeletionUndo.captureExpense(deleted, original)
+        val restored = SharedBooks.queueChanges(deleted, DeletionUndo.expense(deleted, token), owner)
+        val commands = restored.pendingChanges.filter { it.kind == "expense" }
+        assertEquals(listOf(1L, 2L), commands.map { it.expectedVersion })
+        assertEquals(2, commands.map { it.id }.distinct().size)
+        assertTrue(restored.pendingChanges.containsAll(deleted.pendingChanges))
+        assertEquals(original, restored.expenses.single { it.id == original.id })
+        BookValidation.validate(restored)
+    }
     @Test fun theSameUuidFriendCanBelongToTwoSharedGroupsWithoutParticipantCollisions() {
         val personId = "33333333-3333-4333-8333-333333333333"
         val first = Group("44444444-4444-4444-8444-444444444444", "First trip", listOf("self", personId))

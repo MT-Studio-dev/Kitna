@@ -32,6 +32,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kitna.core.*
+import app.kitna.data.CloudUiState
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -68,7 +69,7 @@ internal data class ExpenseFilter(val category:String="All categories",val perso
 }
 @Composable internal fun FilterBar(count:Int,active:Boolean,onFilter:()->Unit){Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically){Text("$count expenses",Modifier.weight(1f),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant);TextButton(onFilter){Glyph("filter",color=MaterialTheme.colorScheme.primary);Spacer(Modifier.width(6.dp));Text(if(active)"Filters applied" else "Filters")}}}
 @Composable internal fun SectionLabel(title:String){Text(title,Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=16.dp).semantics{heading()},style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurface)}
-internal fun LazyListScope.expenseRows(book:Book,expenses:List<Expense>,onClick:(Expense)->Unit,showGroup:Boolean=false,keyPrefix:String=""){
+internal fun LazyListScope.expenseRows(book:Book,expenses:List<Expense>,onClick:(Expense)->Unit,showGroup:Boolean=false,keyPrefix:String="",cloudState:CloudUiState?=null,onRetry:((Expense)->Unit)?=null,onReview:((Expense)->Unit)?=null){
     val settings=book.groups.associateBy{it.id}
     val largest=book.expenses.filterNot{it.deleted}.groupBy{it.groupId}.mapValues{(_,rows)->rows.maxOfOrNull{it.amount}?:0L}
     if(expenses.isEmpty())item{EmptyState("No expenses yet","Record a shared expense, or adjust your search and filters.")}
@@ -77,8 +78,9 @@ internal fun LazyListScope.expenseRows(book:Book,expenses:List<Expense>,onClick:
         items(rows,key={"${keyPrefix}expense:${it.id}"}){e->
             val net=(e.payers["self"]?:0)-(e.shares["self"]?:0)
             val emphasis=expenseEmphasis(e.amount,settings[e.groupId]?.budget,largest[e.groupId]?:0L)
+            Column(Modifier.fillMaxWidth().background(if(emphasis==ExpenseEmphasis.Large)MaterialTheme.colorScheme.primaryContainer.copy(alpha=.32f) else MaterialTheme.colorScheme.background)) {
             if(LocalDensity.current.fontScale>1.25f||LocalConfiguration.current.screenWidthDp<340){
-                Column(Modifier.fillMaxWidth().background(if(emphasis==ExpenseEmphasis.Large)MaterialTheme.colorScheme.primaryContainer.copy(alpha=.32f) else MaterialTheme.colorScheme.background).clickable{onClick(e)}.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                Column(Modifier.fillMaxWidth().clickable{onClick(e)}.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                         CategoryIcon(e.category,size=36)
                         Text(e.description,Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge,fontWeight=if(emphasis==ExpenseEmphasis.Large)FontWeight.SemiBold else FontWeight.Normal)
@@ -91,7 +93,7 @@ internal fun LazyListScope.expenseRows(book:Book,expenses:List<Expense>,onClick:
                     if(showGroup)Text(book.groupName(e.groupId),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }else{
-            Row(Modifier.fillMaxWidth().background(if(emphasis==ExpenseEmphasis.Large)MaterialTheme.colorScheme.primaryContainer.copy(alpha=.32f) else MaterialTheme.colorScheme.background).clickable{onClick(e)}.padding(horizontal=16.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+            Row(Modifier.fillMaxWidth().clickable{onClick(e)}.padding(horizontal=16.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                 Column(Modifier.width(30.dp),horizontalAlignment=Alignment.CenterHorizontally){Text(runCatching{LocalDate.parse(e.date).format(DateTimeFormatter.ofPattern("MMM"))}.getOrDefault(""),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant);Text(e.date.takeLast(2),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)}
                 CategoryIcon(e.category,size=36)
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
@@ -104,6 +106,8 @@ internal fun LazyListScope.expenseRows(book:Book,expenses:List<Expense>,onClick:
                     Text(money(if(net==0L)e.shares["self"]?:0 else kotlin.math.abs(net)),style=if(emphasis==ExpenseEmphasis.Large)MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,fontWeight=if(emphasis==ExpenseEmphasis.Large)FontWeight.Bold else FontWeight.Normal,color=if(net>0)Owed else if(net<0)Owe else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            }
+            if(cloudState!=null)ExpenseSharingStatus(book,e,cloudState,Modifier.padding(horizontal=16.dp,vertical=4.dp),onRetry,onReview)
             }
         }
     }

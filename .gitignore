@@ -11,3 +11,5 @@ supabase/.temp/
 *.log
 releases/*.apk
 **/node_modules/
+__pycache__/
+*.pyc

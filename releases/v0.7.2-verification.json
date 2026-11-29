@@ -1,0 +1,48 @@
+{
+  "version": "0.7.2",
+  "versionCode": 9,
+  "verifiedAtUtc": "2026-11-29T04:35:33.421222+00:00",
+  "tests": {
+    "core": {
+      "tests": 90,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "android": {
+      "tests": 135,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "postgresTests": {
+    "tests": 50,
+    "failures": 0
+  },
+  "hostingTests": {
+    "tests": 4,
+    "failures": 0
+  },
+  "build": "passed",
+  "lint": {
+    "Error": 0,
+    "Fatal": 0,
+    "Warning": 52
+  },
+  "apk": {
+    "file": "Kitna-0.7.2-dev.apk",
+    "bytes": 13369722,
+    "sha256": "8c3e57a824b2479efa755d0818976432ef5b1a2bf1713b8f33d1d68cde252df3",
+    "certificateSha256": "897263793402895ab3dd755435bb1545564f46a3ebe37247734896ee63e18895"
+  },
+  "supabase": {
+    "protocol": 3,
+    "newMigrationRequired": false
+  },
+  "invitationHost": "mt-studio-dev.github.io",
+  "hostingEvidence": "hosting/verification-v0.7.2.json",
+  "physicalDeviceUiVerified": false,
+  "twoAccountSyncVerified": false,
+  "androidAppLinksDeviceVerified": false
+}
