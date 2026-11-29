@@ -2,9 +2,15 @@
 
 Kitna is MT Studio's Android expense tracker. Keep local records without an account, or sign in with Google to collaborate on selected expense ledgers through Supabase. Kitna records external repayments; it does not move money or verify bank transfers.
 
-**Download:** [Kitna v0.7.3 release candidate APK](https://github.com/MT-Studio-dev/Kitna/releases/download/v0.7.3/Kitna-0.7.3.apk) · [Release notes and checksum](https://github.com/MT-Studio-dev/Kitna/releases/tag/v0.7.3)
+**Download** [Kitna v0.7.4 release candidate APK](https://github.com/MT-Studio-dev/Kitna/releases/download/v0.7.4/Kitna-0.7.4.apk) · [Release notes and checksum](https://github.com/MT-Studio-dev/Kitna/releases/tag/v0.7.4)
 
-v0.7.3 keeps expense sync working when a historical friend connection needs review. It includes a release build with debugging disabled, updated Help, and links to the [Kitna privacy policy](https://mt-studio-dev.github.io/privacy/) and [account-deletion requests](https://mt-studio-dev.github.io/delete-account/). See the [release candidate verification](docs/releases/v0.7.3.md) for device checks and the remaining manual tests.
+## Version 0.7.4
+
+- Fully settled groups are hidden on the Groups tab. Tap **Show settled groups** to view them and their history. New groups and groups with any open balance stay visible.
+- Touch and hold a group or tap **⋮** for actions like **Archive group** and **Leave group**. The menu reflects your role and the group's sharing status.
+- Kitna alerts use the app logo. In **Account → Settings → Notifications**, control expense, repayment and other group alerts separately.
+
+See the [v0.7.4 release notes](docs/releases/v0.7.4.md) for screenshots and verification. [v0.7.3](docs/releases/v0.7.3.md) includes the friend sync review, [privacy policy](https://mt-studio-dev.github.io/privacy/) and [account-deletion requests](https://mt-studio-dev.github.io/delete-account/).
 
 ## Version 0.7.2
 
@@ -57,7 +63,7 @@ Invitation links now use MT Studio's controlled `https://mt-studio-dev.github.io
 
 ## Data and updates
 
-Application identity stays `app.kitna`. v0.7.3 uses version code 10 and Room schema 1. Update safety copies, existing database and receipt locations remain intact. Hidden non-group ledgers reuse the established integer-paise accounting and backup format without adding visible groups. Sharing is explicit and selected-ledger only.
+Application identity stays `app.kitna`. v0.7.4 uses version code 11 and Room schema 1. Update safety copies, existing database and receipt locations remain intact. Hidden non-group ledgers reuse the established integer-paise accounting and backup format without adding visible groups. Sharing is explicit and selected-ledger only.
 
 Install the newer APK over the existing app using the same signing identity. Uninstalling or clearing app data deletes local records/photos; Android automatic backup is disabled. Keep a complete portable ZIP before changing devices. See [UPDATES.md](docs/UPDATES.md) and [TRIP_FEATURES.md](docs/TRIP_FEATURES.md).
 
@@ -71,7 +77,7 @@ cd supabase/tests
 npm test
 ```
 
-SDK paths and signing settings stay in ignored `local.properties`. `:app:assembleRelease` creates the signed distribution APK at `app/build/outputs/apk/release/app-release.apk`. Use the existing update key and see the [build verification](docs/releases/v0.7.3.md) before distribution.
+SDK paths and signing settings stay in ignored `local.properties`. `:app:assembleRelease` creates the signed distribution APK at `app/build/outputs/apk/release/app-release.apk`. Use the existing update key and see the [build verification](docs/releases/v0.7.4.md) before distribution.
 
 **v0.7.3 verification:** 233 core/Android tests (90 + 143), 53 PostgreSQL tests and 5 hosting tests passed. Both builds and both lint variants passed with 0 lint errors and 44 warnings each. The Motorola upgrade preserved records and receipt bytes. The phone and emulator verified App Links, exchanged a receipt and repayment, and tested offline retry and conflicting edits with two Google accounts. First-time-user feedback is pending.
 

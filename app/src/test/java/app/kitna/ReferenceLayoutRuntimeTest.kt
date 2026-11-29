@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import app.kitna.core.*
+import app.kitna.data.ActivityNotifications
+import app.kitna.data.NotificationCategory
 import app.kitna.ui.*
 import org.junit.Assert.*
 import org.junit.Rule
@@ -56,6 +58,29 @@ class ReferenceLayoutRuntimeTest {
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Settings"));compose.onNodeWithText("Settings").performClick()
         compose.onNodeWithText("Theme: Dark").assertIsDisplayed();screenshot("reference-settings-dark")
         compose.onNodeWithText("Notifications").performClick();compose.onNodeWithText("Shared group activity").assertIsDisplayed();screenshot("reference-notifications-dark")
+    }
+    @Test fun notificationSwitchesKeepIndependentChoicesWhenMasterIsTurnedOff() {
+        val notifications = ActivityNotifications(compose.activity)
+        notifications.setEnabled(false)
+        NotificationCategory.entries.forEach { notifications.setCategoryEnabled(it, true) }
+        val dark = mutableStateOf(false)
+        compose.setContent { MangaTheme(dark.value) { NotificationSettingsScreen {} } }
+
+        compose.onNodeWithText("Shared group activity").assertIsOff()
+        compose.onNodeWithText("Expenses").assertIsNotEnabled()
+        compose.onNodeWithText("Shared group activity").performClick()
+        compose.onNodeWithText("Expenses").assertIsOn().performClick().assertIsOff()
+        compose.onNodeWithText("Repayments").assertIsOn()
+        compose.onNodeWithText("Group updates").assertIsOn()
+        assertFalse(ActivityNotifications(compose.activity).categoryEnabled(NotificationCategory.EXPENSES))
+
+        compose.onNodeWithText("Shared group activity").performClick()
+        compose.onNodeWithText("Expenses").assertIsOff().assertIsNotEnabled()
+        compose.onNodeWithText("Shared group activity").performClick()
+        compose.onNodeWithText("Expenses").assertIsOff().assertIsEnabled()
+        screenshot("v074-notifications-light")
+        compose.runOnIdle { dark.value = true }
+        screenshot("v074-notifications-dark")
     }
     @Test fun balancesExpandEachMemberAndOfferTheCorrectGroupForSettlement() {
         var settle: Group? = null

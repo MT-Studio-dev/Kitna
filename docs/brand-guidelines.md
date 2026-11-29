@@ -17,6 +17,12 @@ For version 0.7.1, the user requested replacing the brown/warm base palette. Use
 
 Budget risk keeps labeled severity states. Expense magnitude is conveyed through amount size/weight and subtle row emphasis, without a "Large expense" caption. Balance phrases and amounts explain who owes whom; color is a supporting cue.
 
+## Notification artwork
+
+The small notification icon uses the existing Kitna K mark as an opaque white shape on a transparent 24 dp canvas. Android applies the status-bar tint; do not put the green launcher background or the MT Studio creator monogram in that alpha mask. The mark is adapted from the existing launcher paths, with enough clear space to remain legible at status-bar size.
+
+Expanded notifications may display the full-color Kitna launcher artwork as a bounded large icon. `NotificationBranding` renders the existing adaptive launcher drawable rather than maintaining a second colored logo. A missing or undrawable large icon falls back to the required small mark. Notification text and privacy decisions stay in the notification pipeline; artwork must not include account, group, receipt or financial information.
+
 ## Creator and support destinations
 
 - GitHub: [MT-Studio-dev](https://github.com/MT-Studio-dev)

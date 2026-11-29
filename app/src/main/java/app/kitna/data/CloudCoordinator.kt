@@ -467,8 +467,12 @@ class CloudCoordinator internal constructor(context: Context, private val store:
         // decode until reopened. A failed fetch retains the previous cached book
         // and the retryable command, including when the server already committed.
         downloadPhotos(snapshot)
-        store.update { SharedBooks.applySnapshot(it, snapshot, id, acknowledged) }
-        store.book.value?.sharedGroups?.find { it.accountId == id && it.remoteId == snapshot.group.id }?.let { notifications.onAcceptedSnapshot(id, it.groupId, snapshot) }
+        var previous: SharedSnapshot? = null
+        store.update { book ->
+            previous = book.sharedGroups.find { it.accountId == id && it.remoteId == snapshot.group.id }?.snapshot
+            SharedBooks.applySnapshot(book, snapshot, id, acknowledged)
+        }
+        store.book.value?.sharedGroups?.find { it.accountId == id && it.remoteId == snapshot.group.id }?.let { notifications.onAcceptedSnapshot(id, it.groupId, snapshot, previous) }
     }
     private fun photos(book: Book, groupId: String) = BookBackup.referencedPhotos(book.copy(
         expenses = book.expenses.filter { it.groupId == groupId }, revisions = book.revisions.filter { it.expense.groupId == groupId }))

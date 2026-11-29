@@ -1,5 +1,9 @@
 # Feature and verification matrix
 
+## Version 0.7.4 release candidate
+
+The Groups tab shows open balances and new groups by default. A disclosure or global search opens fully settled groups. Touch and hold or use the accessible overflow for group actions. Local and shared groups can be archived and restored, and shared membership rules apply when leaving. Kitna's notification mark and separate alert switches cover expenses, repayments and other group activity. See [release notes and executed verification](releases/v0.7.4.md).
+
 ## Version 0.7.3 release candidate
 
 Ambiguous friend connections can be reviewed without stopping unrelated expense sync. Help includes public privacy and verified account-deletion request options. The non-debuggable APK updates the installed app with the existing certificate. See [release notes and executed verification](releases/v0.7.3.md).

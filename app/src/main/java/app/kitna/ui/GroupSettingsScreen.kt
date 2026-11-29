@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
     val cloud by vm.cloud.state.collectAsStateWithLifecycle()
     val link = book.sharedGroups.find { it.groupId == group.id }
     val balances = Accounting.balances(book, group.id)
+    val availability = groupActionAvailability(book, group, cloud.session?.id)
     val scope = rememberCoroutineScope()
     var leave by remember { mutableStateOf(false) }
     var addingMembers by rememberSaveable { mutableStateOf(false) }
@@ -44,8 +45,12 @@ import kotlinx.coroutines.launch
                 }
             }
             item { HorizontalDivider(Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.outlineVariant); TextButton(onEdit, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Edit group, budget & appearance") } }
-            if (link != null && !link.revoked) item { TextButton({ leave = true }, enabled = !cloud.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Leave group", color = MaterialTheme.colorScheme.error) }; error?.let { Text(it, Modifier.padding(20.dp), color = MaterialTheme.colorScheme.error) } }
+            if (availability.showLeave) item {
+                TextButton({ leave = true }, enabled = !cloud.busy && availability.leaveUnavailableReason == null, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Leave group", color = MaterialTheme.colorScheme.error) }
+                availability.leaveUnavailableReason?.let { Text(it, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
+                error?.let { Text(it, Modifier.padding(20.dp), color = MaterialTheme.colorScheme.error) }
+            }
         }
     }
-    if (leave) AlertDialog(onDismissRequest = { leave = false }, title = { Text("Leave ${group.name}?") }, text = { Text("Your past expenses and balances stay with the group. Sync pending changes first. If you're the owner, another joined friend takes ownership; at least one friend must have joined before you can leave.") }, confirmButton = { TextButton({ leave = false; scope.launch { vm.cloud.leaveGroup(group.id).onSuccess { onBack() }.onFailure { error = it.message } } }) { Text("Leave group", color = MaterialTheme.colorScheme.error) } }, dismissButton = { TextButton({ leave = false }) { Text("Cancel") } })
+    if (leave) LeaveGroupConfirmation(group, link?.snapshot?.group?.ownerId == cloud.session?.id, busy = cloud.busy || !availability.showLeave || availability.leaveUnavailableReason != null, onDismiss = { leave = false }, onConfirm = { leave = false; scope.launch { vm.cloud.leaveGroup(group.id).onSuccess { onBack() }.onFailure { error = it.message } } })
 }

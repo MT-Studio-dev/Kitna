@@ -1,3 +1,11 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#FFFFFFFF" android:pathData="M4,3h16v18l-4,-2 -4,2 -4,-2 -4,2zM7,7v2h10v-2zM7,11v2h7v-2zM7,15v2h10v-2z" android:fillType="evenOdd" />
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="64" android:viewportHeight="64">
+    <!-- Existing Kitna launcher mark, optically centered on a transparent notification canvas. -->
+    <group android:translateX="-20.75" android:translateY="-22">
+        <path android:fillColor="@android:color/transparent" android:strokeColor="#FFFFFFFF" android:strokeWidth="9" android:strokeLineCap="round" android:pathData="M35,35L35,73" />
+        <path android:fillColor="@android:color/transparent" android:strokeColor="#FFFFFFFF" android:strokeWidth="8" android:strokeLineCap="round" android:pathData="M41,54L66,34M41,54L66,74" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M46,54A5,5 0,1 1,36 54A5,5 0,1 1,46 54Z M75,32A6,6 0,1 1,63 32A6,6 0,1 1,75 32Z M75,76A6,6 0,1 1,63 76A6,6 0,1 1,75 76Z" />
+    </group>
 </vector>

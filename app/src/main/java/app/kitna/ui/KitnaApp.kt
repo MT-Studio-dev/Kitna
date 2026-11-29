@@ -42,6 +42,7 @@ import java.time.LocalDate
     val error by vm.error.collectAsStateWithLifecycle()
     val fileTransferBusy by vm.fileTransferBusy.collectAsStateWithLifecycle()
     val cloud by vm.cloud.state.collectAsStateWithLifecycle()
+    val saving by vm.saving.collectAsStateWithLifecycle()
     var tab by rememberSaveable{mutableStateOf("Groups")}
     var route by rememberSaveable{mutableStateOf("main")}
     var returnRoute by rememberSaveable{mutableStateOf("main")}
@@ -53,6 +54,7 @@ import java.time.LocalDate
     var query by rememberSaveable{mutableStateOf("")}
     var search by rememberSaveable{mutableStateOf(false)}
     var archived by rememberSaveable{mutableStateOf(false)}
+    var showSettled by rememberSaveable{mutableStateOf(false)}
     var filters by rememberSaveable{mutableStateOf(false)}
     var filter by rememberSaveable(stateSaver=ExpenseFilter.Saver){mutableStateOf(ExpenseFilter())}
     var balanceSheet by rememberSaveable{mutableStateOf(false)}
@@ -61,6 +63,9 @@ import java.time.LocalDate
     var logout by remember{mutableStateOf(false)}
     var duplicateExpense by rememberSaveable{mutableStateOf(false)}
     var createdGroupOptions by rememberSaveable{mutableStateOf(false)}
+    var groupActionsId by rememberSaveable{mutableStateOf<String?>(null)}
+    var leavingGroupId by rememberSaveable{mutableStateOf<String?>(null)}
+    var groupSettingsReturn by rememberSaveable{mutableStateOf("group")}
     val scope=rememberCoroutineScope();val context=LocalContext.current;val snackbar=remember{SnackbarHostState()}
     val onboardingPreferences=remember(context){context.getSharedPreferences("onboarding",android.content.Context.MODE_PRIVATE)}
     var onboarding by rememberSaveable{mutableStateOf(!onboardingPreferences.getBoolean("complete",false))}
@@ -75,7 +80,7 @@ import java.time.LocalDate
     val keyboard=LocalSoftwareKeyboardController.current
     LaunchedEffect(search,route,book!=null){if(book!=null&&search&&route in listOf("main","group","friend"))searchFocus.requestFocus()}
     fun edit(target:String,back:String=route){duplicateExpense=false;returnRoute=back;route=target}
-    fun clearNavigation(){tab="Groups";route="main";returnRoute="main";detailReturn="main";groupId=null;personId=null;expenseId=null;settlementId=null;query="";search=false;filter=ExpenseFilter();archived=false}
+    fun clearNavigation(){tab="Groups";route="main";returnRoute="main";detailReturn="main";groupId=null;personId=null;expenseId=null;settlementId=null;query="";search=false;filter=ExpenseFilter();archived=false;showSettled=false;groupActionsId=null;leavingGroupId=null;groupSettingsReturn="group"}
     fun detail(e:Expense){expenseId=e.id;detailReturn=route;route="expenseDetail"}
     fun notify(result:Result<Unit>,message:String){scope.launch{snackbar.showSnackbar(result.fold({message},{it.message?:"Could not complete that"}))}}
     fun offerUndo(message:String,restore:suspend ()->Result<Unit>){scope.launch{
@@ -116,7 +121,7 @@ import java.time.LocalDate
             "addFriends"->AddFriendsScreen(b,vm,onClose={route=returnRoute},onAccount={edit("shared","addFriends")})
             "addMembers"->AddFriendsScreen(b,vm,group=b.groups.find{it.id==groupId},onClose={route=returnRoute},onAccount={edit("shared","addMembers")})
             "shared"->SharedAccountScreen(b,vm,groupId){route=if(returnRoute=="group"&&vm.book.value?.groups?.none{it.id==groupId}==true)"main" else returnRoute}
-            "groupSettings"->{ val selected=b.groups.find{it.id==groupId}; if(selected!=null)GroupSettingsScreen(b,selected,vm,onEdit={edit("groupEdit","groupSettings")},onMembers={edit("shared","groupSettings")},onBack={route=if(vm.book.value?.groups?.any{it.id==groupId}==true)"group" else "main"}) else LaunchedEffect(Unit){route="main"} }
+            "groupSettings"->{ val selected=b.groups.find{it.id==groupId}; if(selected!=null)GroupSettingsScreen(b,selected,vm,onEdit={edit("groupEdit","groupSettings")},onMembers={edit("shared","groupSettings")},onBack={route=if(vm.book.value?.groups?.any{it.id==groupId}==true)groupSettingsReturn else "main"}) else LaunchedEffect(Unit){route="main"} }
             "settings"->SettingsScreen(theme,onTheme,onCsv={exportCsv.launch("kitna-expenses-${LocalDate.now()}.csv")},onBackup={exportBackup.launch("kitna-backup-${LocalDate.now()}.zip")},onRestore={restore()},onTrash={route="trash"},onClear={erase=true},onBack={route="main"},onNotifications={route="notifications"})
             "notifications"->NotificationSettingsScreen { route="settings" }
             "about"->AboutScreen(onBack={route=returnRoute})
@@ -143,7 +148,7 @@ import java.time.LocalDate
                 Scaffold(containerColor=MaterialTheme.colorScheme.background,snackbarHost={SnackbarHost(snackbar)},topBar={Column{
                     TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=if(route=="group"&&group!=null)groupColor(group.color) else MaterialTheme.colorScheme.background,navigationIconContentColor=if(route=="group"&&group!=null)groupInk(groupColor(group.color)) else MaterialTheme.colorScheme.onSurface,actionIconContentColor=if(route=="group"&&group!=null)groupInk(groupColor(group.color)) else MaterialTheme.colorScheme.onSurface),title={Text(title,fontWeight=FontWeight.Medium,fontSize=23.sp)},navigationIcon={if(!main)ActionIcon("back","Back"){route="main";query="";filter=ExpenseFilter()}else if(search)ActionIcon("back","Close search"){search=false;query="";keyboard?.hide()}},actions={
                         if(route in listOf("group","friend")||(main&&tab!="Account"))ActionIcon("search","Search"){search=!search;if(!search)query=""}
-                        if(route=="group")ActionIcon("settings","Group settings"){edit("groupSettings")}
+                        if(route=="group")ActionIcon("settings","Group settings"){groupSettingsReturn="group";edit("groupSettings")}
                         else if(route=="friend")ActionIcon("edit","Edit friend"){edit("friendEdit")}
                         else if(main&&tab in listOf("Friends","Groups"))ActionIcon("add",if(tab=="Friends")"Add friend" else "Create group"){if(tab=="Friends"){personId=null;edit("addFriends")}else{groupId=null;edit("groupEdit")}}
                     })
@@ -185,7 +190,7 @@ import java.time.LocalDate
                                             settlementId=null
                                             if(route=="friend")groupId="friend:$personId"
                                             edit("settlementEdit")
-                                        },onBalances={balanceSheet=true},archived=route=="group"&&group?.archived==true,hasDebts=hasDebts,appearance=if(route=="group")group else null,onSummary=if(route=="group")({route="tripSummary"})else null,onBudget=if(route=="group")({edit("groupEdit")})else null,onMembers=if(route=="group")({edit("groupSettings")})else null
+                                        },onBalances={balanceSheet=true},archived=route=="group"&&group?.archived==true,hasDebts=hasDebts,appearance=if(route=="group")group else null,onSummary=if(route=="group")({route="tripSummary"})else null,onBudget=if(route=="group")({edit("groupEdit")})else null,onMembers=if(route=="group")({groupSettingsReturn="group";edit("groupSettings")})else null
                                     )
                                     if(route=="group"&&group!=null){
                                         if(group.budget!=null)TripBudgetCard(b,group){edit("groupEdit")}
@@ -210,9 +215,14 @@ import java.time.LocalDate
                             tab=="Groups"->{
                                 item(key="group-invitations"){InvitationsBanner(cloud){edit("invitations")}}
                                 item{OverallSummary(balances);Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Text("Your groups",Modifier.weight(1f),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant);TextButton({groupId=null;edit("shared")}){Text("Join group")};FilterChip(archived,{archived=!archived},label={Text("Show archived")})}}
-                                val groups=b.groups.filter{!it.isNonGroup&&(archived||!it.archived)&&it.name.contains(query,true)}.sortedBy{it.name.lowercase()}
-                                if(groups.isEmpty())item{EmptyState("Life's better together","Trips, home, dinner plans — keep every shared expense in a group.","Start a group"){groupId=null;edit("groupEdit")}}
-                                items(groups,key={it.id}){g->GroupListRow(b,g){groupId=g.id;route="group";query="";filter=ExpenseFilter()}}
+                                val selection=groupListSelection(b,archived,showSettled,query)
+                                val groups=selection.groups
+                                if(groups.isEmpty())item{
+                                    if(selection.settledCount>0&&!showSettled)EmptyState("You're all settled up","Your settled groups and their history are still here.","Show settled groups (${selection.settledCount})"){showSettled=true}
+                                    else EmptyState("Life's better together","Trips, home, dinner plans — keep every shared expense in a group.","Start a group"){groupId=null;edit("groupEdit")}
+                                }
+                                items(groups,key={it.id}){g->GroupListRow(b,g,onLongClick={groupActionsId=g.id}){groupId=g.id;route="group";query="";filter=ExpenseFilter()}}
+                                if(groups.isNotEmpty()&&selection.settledCount>0)item(key="settled-groups-disclosure"){TextButton({showSettled=!showSettled},Modifier.fillMaxWidth().padding(horizontal=16.dp).heightIn(min=48.dp)){Text(if(showSettled)"Hide settled groups" else "Show settled groups (${selection.settledCount})")}}
                                 item{TextButton({groupId=null;query="";filter=ExpenseFilter();route="nonGroup"},Modifier.padding(horizontal=12.dp)){Text("Non-group expenses")};TextButton({groupId=null;query="";filter=ExpenseFilter();route="reports"},Modifier.padding(12.dp)){Glyph("report",color=MaterialTheme.colorScheme.primary);Spacer(Modifier.width(8.dp));Text("View spending insights")}}
                             }
                             tab=="Activity"->{
@@ -232,6 +242,20 @@ import java.time.LocalDate
     if(route !in setOf("main","group","friend","nonGroup","reports","trash"))SnackbarHost(snackbar,Modifier.align(androidx.compose.ui.Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(horizontal=12.dp,vertical=8.dp))
     }
     if(filters&&b!=null)FiltersDialog(b,filter,{filter=it}){filters=false}
+    b?.groups?.find{it.id==groupActionsId}?.let{selected->
+        GroupActionsSheet(selected,groupActionAvailability(b,selected,cloud.session?.id),saving||cloud.busy,onDismiss={groupActionsId=null},
+            onAddExpense={groupActionsId=null;groupId=selected.id;expenseId=null;edit("expenseEdit","main")},
+            onAddMembers={groupActionsId=null;groupId=selected.id;edit("addMembers","main")},
+            onSettings={groupActionsId=null;groupId=selected.id;groupSettingsReturn="main";edit("groupSettings","main")},
+            onArchive={if(groupActionsId==selected.id){groupActionsId=null;scope.launch{notify(vm.archive(selected),if(selected.archived)"Group restored" else "Group archived")}}},
+            onLeave={groupActionsId=null;leavingGroupId=selected.id})
+    }
+    b?.groups?.find{it.id==leavingGroupId}?.let{selected->
+        val availability=groupActionAvailability(b,selected,cloud.session?.id)
+        LeaveGroupConfirmation(selected,b.sharedGroups.find{it.groupId==selected.id}?.snapshot?.group?.ownerId==cloud.session?.id,busy=cloud.busy||!availability.showLeave||availability.leaveUnavailableReason!=null,onDismiss={leavingGroupId=null},onConfirm={
+            if(leavingGroupId==selected.id){leavingGroupId=null;scope.launch{vm.cloud.leaveGroup(selected.id).onSuccess{if(groupId==selected.id)groupId=null;snackbar.showSnackbar("You left the group")}.onFailure{snackbar.showSnackbar(it.message?:"Could not leave this group")}}}
+        })
+    }
     if(createdGroupOptions&&b!=null)ModalBottomSheet(onDismissRequest={createdGroupOptions=false}){Column(Modifier.fillMaxWidth().padding(24.dp).navigationBarsPadding(),verticalArrangement=Arrangement.spacedBy(12.dp)){Text("${b.groupName(groupId.orEmpty())} is ready",style=MaterialTheme.typography.titleLarge);Button({createdGroupOptions=false;edit("addMembers","group")},Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Add friends")};OutlinedButton({createdGroupOptions=false;edit("shared","group")},Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Share invite link")};TextButton({createdGroupOptions=false},Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Skip for now")}}}
     if(balanceSheet&&b!=null)BalancesSheet(b,if(route=="group")b.groups.filter{it.id==groupId}else b.groups.filter{personId in it.members},onDismiss={balanceSheet=false},onSettle={group->balanceSheet=false;groupId=group.id;settlementId=null;edit("settlementEdit")})
     if(logout)AlertDialog(onDismissRequest={logout=false},title={Text("Log out of Kitna?")},text={Text("Sync or discard pending changes first. Shared groups will be available when you sign in again; your local groups remain on this phone.")},confirmButton={TextButton({logout=false;scope.launch{vm.cloud.signOut().onSuccess{clearNavigation();snackbar.showSnackbar("Logged out")}.onFailure{snackbar.showSnackbar(it.message?:"Could not log out")}}}){Text("Log out")}},dismissButton={TextButton({logout=false}){Text("Cancel")}})

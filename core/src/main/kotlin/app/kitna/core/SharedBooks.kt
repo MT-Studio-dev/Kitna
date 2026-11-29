@@ -11,7 +11,7 @@ import java.util.UUID
     val budget: Long? = null, val version: Long = 1, val ownerId: String = ""
 )
 @Serializable data class RemoteParticipant(val id: String, val name: String, val userId: String? = null, val active: Boolean = true)
-@Serializable data class RemoteRecord(val kind: String, val id: String, val payload: JsonObject, val version: Long)
+@Serializable data class RemoteRecord(val kind: String, val id: String, val payload: JsonObject, val version: Long, val actorId: String? = null, val imported: Boolean = false)
 @Serializable data class RemoteRevision(val id: String, val expense: Expense, val reason: String, val time: Long, val actorId: String? = null)
 @Serializable data class RemoteActivity(val id: String, val message: String, val time: Long, val actorId: String? = null)
 @Serializable data class SharedSnapshot(

@@ -1,6 +1,8 @@
 # Updating Kitna without losing records
 
-Version 0.7.3 is the current release candidate (version code 10), following v0.7.2/code 9 and v0.7.1/code 8. It retains the same application ID and established development signing identity. Install over the existing application; no Room schema change or destructive reset is required. A production signing certificate must match an existing installation before it can update that installation.
+Version 0.7.4 is the current release candidate (version code 11), following v0.7.3/code 10 and v0.7.2/code 9. It retains the same application ID, signing identity and Room schema. Install it over the existing app to keep the device's expense history and receipts. Android requires the APK's signing certificate to match the installed app.
+
+Fully settled groups appear under **Show settled groups** and in search. Archiving a group keeps its history available under **Show archived**. Existing notification opt-in carries forward. Individual alert switches start enabled, and the master switch pauses them together.
 
 The v0.7.2 payment allocations remain ordinary repayment records in their original ledgers. Their integer paise, direction, date, payment reference and deleted state are preserved; the update does not combine, replay or recalculate historical payments. Local deletion Undo tokens are tied to record history, and shared tokens to ordered operation generations. Those short-lived UI actions do not replace the durable deleted records and history included in backups.
 
