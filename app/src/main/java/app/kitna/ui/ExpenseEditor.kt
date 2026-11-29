@@ -44,6 +44,7 @@ private val ExpenseTextMapSaver = Saver<Map<String, String>, ArrayList<String>>(
 )
 private val ExpensePhotosSaver = Saver<List<ReceiptPhoto>, String>(save = { Json.encodeToString(it) }, restore = { Json.decodeFromString(it) })
 private val ExpensePeopleSaver = Saver<List<Person>, String>(save = { Json.encodeToString(it) }, restore = { Json.decodeFromString(it) })
+private val ExpenseIdsSaver = Saver<List<String>, ArrayList<String>>(save = { ArrayList(it) }, restore = { it.toList() })
 private val expenseModes = listOf("Equal", "Exact amounts", "Percentages", "Shares", "Adjustments")
 private val expenseCategories = listOf("General", "Food", "Transport", "Shopping", "Groceries", "Entertainment", "Accommodation", "Utilities", "Rent", "Travel", "Health", "Other")
 private fun entryAmount(value: Long) = BigDecimal.valueOf(value, 2).toPlainString()
@@ -87,7 +88,7 @@ internal fun expenseAllocations(total: Long, people: Set<String>, mode: String, 
     val initialContext = existing?.groupId ?: initialGroupId.orEmpty()
     var contextId by rememberSaveable { mutableStateOf(initialContext.takeUnless { it.startsWith("friend:") }.orEmpty()) }
     val initialMembers = book.groups.find { it.id == initialContext }?.members ?: listOfNotNull("self", initialContext.takeIf { it.startsWith("friend:") }?.removePrefix("friend:"))
-    var companions by rememberSaveable { mutableStateOf(ArrayList(initialMembers.filter { it != "self" })) }
+    var companions by rememberSaveable(stateSaver = ExpenseIdsSaver) { mutableStateOf(initialMembers.filter { it != "self" }) }
     var createdPeople by rememberSaveable(stateSaver = ExpensePeopleSaver) { mutableStateOf(emptyList()) }
     val allPeople = (book.people + createdPeople).distinctBy { it.id }
     fun personName(id: String) = allPeople.find { it.id == id }?.name ?: "Unknown person"
@@ -108,7 +109,7 @@ internal fun expenseAllocations(total: Long, people: Set<String>, mode: String, 
     var payer by rememberSaveable { mutableStateOf(existing?.payers?.keys?.firstOrNull() ?: "self") }
     var multiple by rememberSaveable { mutableStateOf((existing?.payers?.size ?: 0) > 1) }
     var paid by rememberSaveable(stateSaver = ExpenseTextMapSaver) { mutableStateOf(existing?.payers?.mapValues { entryAmount(it.value) } ?: emptyMap()) }
-    var participants by rememberSaveable { mutableStateOf(ArrayList(existing?.shares?.keys ?: members)) }
+    var participants by rememberSaveable(stateSaver = ExpenseIdsSaver) { mutableStateOf(existing?.shares?.keys?.toList() ?: members) }
     var values by rememberSaveable(stateSaver = ExpenseTextMapSaver) { mutableStateOf(if (existing == null) emptyMap() else if (mode == "Exact amounts") existing.shares.mapValues { entryAmount(it.value) } else existing.splitWeights.mapValues { if (mode in listOf("Percentages", "Adjustments")) entryAmount(it.value) else it.value.toString() }) }
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -139,14 +140,14 @@ internal fun expenseAllocations(total: Long, people: Set<String>, mode: String, 
         contextId = id
         val selected = book.groups.find { it.id == id }?.members ?: (listOf("self") + companions)
         val active = selected.filter { person -> book.sharedGroups.find { it.groupId == id }?.let { shared -> shared.snapshot?.participants?.find { it.id == shared.people[person] }?.active } != false }
-        participants = ArrayList(active); payer = "self"; multiple = false; paid = emptyMap(); values = emptyMap(); mode = "Equal"
+        participants = active; payer = "self"; multiple = false; paid = emptyMap(); values = emptyMap(); mode = "Equal"
         clearProblem("participants"); sheet = null; query = ""
     }
     fun toggleFriend(id: String) {
         contextId = ""
         val selected = id !in companions
-        companions = ArrayList(if (selected) companions + id else companions - id)
-        participants = ArrayList(if (selected) (participants + id).distinct() else participants - id)
+        companions = if (selected) companions + id else companions - id
+        participants = if (selected) (participants + id).distinct() else participants - id
         if (!selected && payer == id) payer = "self"
         clearProblem("participants")
     }
@@ -280,8 +281,8 @@ internal fun expenseAllocations(total: Long, people: Set<String>, mode: String, 
                     Box { OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) { Text(mode); Spacer(Modifier.weight(1f)); Glyph("expand") }; DropdownMenu(expanded, { expanded = false }) { expenseModes.forEach { choice -> DropdownMenuItem(text = { Text(choice) }, onClick = { if (mode != choice) { mode = choice; values = emptyMap() }; clearProblem("split"); expanded = false }) } } }
                     if (mode == "Adjustments") Text("Add an extra or reduced amount. The remainder is shared equally.", style = MaterialTheme.typography.bodyMedium)
                     members.forEach { id ->
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { participants = ArrayList(if (id in participants) participants - id else participants + id); clearProblem("split") }, verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(id in participants, onCheckedChange = { selected -> participants = ArrayList(if (selected) (participants + id).distinct() else participants - id); clearProblem("split") }, modifier = Modifier.semantics { contentDescription = "Include ${personName(id)}" })
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { participants = if (id in participants) participants - id else participants + id; clearProblem("split") }, verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(id in participants, onCheckedChange = { selected -> participants = if (selected) (participants + id).distinct() else participants - id; clearProblem("split") }, modifier = Modifier.semantics { contentDescription = "Include ${personName(id)}" })
                             Text(personName(id), Modifier.weight(1f)); allocations.getOrNull()?.first?.get(id)?.let { Text(money(it), fontWeight = FontWeight.SemiBold) }
                         }
                         if (id in participants && mode != "Equal") OutlinedTextField(values[id].orEmpty(), { values = values + (id to it); clearProblem("split") }, label = { Text(when(mode) { "Percentages" -> "Percentage · %"; "Shares" -> "Shares · default 1"; "Adjustments" -> "Adjustment · ₹ (use - to reduce)"; else -> "Exact amount · ₹" }) }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = if (mode == "Shares") KeyboardType.Number else KeyboardType.Decimal))

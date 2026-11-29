@@ -1,6 +1,8 @@
 # Updating Kitna without losing records
 
-Version 0.7.1 uses code 8 and the same package/signing identity. It refreshes the palette and repayment interface without changing Room schema or stored financial amounts. Install over the existing application.
+Version 0.7.3 is the current release candidate (version code 10), following v0.7.2/code 9 and v0.7.1/code 8. It retains the same application ID and established development signing identity. Install over the existing application; no Room schema change or destructive reset is required. A production signing certificate must match an existing installation before it can update that installation.
+
+The v0.7.2 payment allocations remain ordinary repayment records in their original ledgers. Their integer paise, direction, date, payment reference and deleted state are preserved; the update does not combine, replay or recalculate historical payments. Local deletion Undo tokens are tied to record history, and shared tokens to ordered operation generations. Those short-lived UI actions do not replace the durable deleted records and history included in backups.
 
 v0.7 keeps `app.kitna`, the established development signing configuration, Room schema 1 and existing receipt paths. Phone/account identity fields have compatible empty defaults. Hidden non-group ledgers use the existing aggregate format. Historical identity connections rewrite local references atomically and refuse ambiguous shared participant merges. No destructive migration/reset is used.
 
@@ -19,7 +21,7 @@ If Android refuses an update because its signing certificate is different, do no
 - Keep `applicationId = "app.kitna"` and the original signing key; raise `versionCode` for each release.
 - Keep compatible model defaults for newly added fields. The database builder does not use destructive migration fallback.
 - Any future change to Room's SQL schema must supply and test an explicit migration before increasing the database schema version.
-- Test updates against an existing database, not only a clean installation. `LocalStoreUpdateRuntimeTest` simulates v0.2 → v0.3 and a subsequent update, compares all record types and exact dates, checks per-version safety copies, and verifies corrupt or unsupported old data is retained.
+- Test updates against an existing database, not only a clean installation. `LocalStoreUpdateRuntimeTest` simulates v0.2 → v0.3 and a subsequent update, compares all record types and exact dates, checks per-version safety copies, and verifies corrupt or unsupported old data is retained. `ReleaseDataCompatibilityRuntimeTest` exercises v0.7.2/code 9 → candidate code 10 with multi-ledger repayments, deleted history, exact balances and actual receipt bytes, then exports/restores a complete ZIP into a separate app context. These simulated storage checks do not establish a completed physical APK upgrade.
 - Old backups that never stored a field cannot supply its original value. Absent fields use the compatible model defaults; an historical value that was never serialized cannot be recovered from that backup. Current v0.2/v0.3 saves include defaults and retain their explicit dates.
 
 ## Retaining the original signing certificate

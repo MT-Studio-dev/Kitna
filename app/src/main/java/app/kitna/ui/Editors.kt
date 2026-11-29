@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -52,6 +53,7 @@ private fun Book.editorName(id: String) = people.firstOrNull { it.id == id }?.na
 private fun amountText(value: Long) = BigDecimal.valueOf(value, 2).toPlainString()
 private fun editorMoney(value: Long): String = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("en-IN")).format(BigDecimal.valueOf(value, 2))
 private fun formFingerprint(vararg fields: String) = fields.joinToString("") { "${it.length}:$it" }
+private val EditorIdsSaver = Saver<List<String>, ArrayList<String>>(save = { ArrayList(it) }, restore = { it.toList() })
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable private fun EditorScreen(
@@ -87,8 +89,8 @@ private fun formFingerprint(vararg fields: String) = fields.joinToString("") { "
     if (discard) AlertDialog(onDismissRequest = { discard = false }, title = { Text("Discard changes?") }, text = { Text("Your unsaved changes will be lost.") }, confirmButton = { TextButton(onClick = onClose) { Text("Discard") } }, dismissButton = { TextButton(onClick = { discard = false }) { Text("Keep editing") } })
 }
 
-@Composable private fun EditField(value: String, onChange: (String) -> Unit, label: String, money: Boolean = false, singleLine: Boolean = true, modifier: Modifier = Modifier.fillMaxWidth(), fieldError: String? = null) {
-    OutlinedTextField(value = value, onValueChange = onChange, label = { Text(label) }, modifier = modifier.semantics { fieldError?.let { semanticError(it) } }, isError = fieldError != null,
+@Composable private fun EditField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, money: Boolean = false, singleLine: Boolean = true, fieldError: String? = null) {
+    OutlinedTextField(value = value, onValueChange = onChange, label = { Text(label) }, modifier = modifier.fillMaxWidth().semantics { fieldError?.let { semanticError(it) } }, isError = fieldError != null,
         supportingText = if (fieldError == null) null else ({ Text(fieldError, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) }),
         singleLine = singleLine, shape = RoundedCornerShape(4.dp), keyboardOptions = KeyboardOptions(keyboardType = if (money) KeyboardType.Decimal else KeyboardType.Text))
 }
@@ -125,7 +127,7 @@ private fun formFingerprint(vararg fields: String) = fields.joinToString("") { "
     }
 }
 
-@Composable private fun EditSection(title: String, subtitle: String? = null, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+@Composable private fun EditSection(title: String, modifier: Modifier = Modifier, subtitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Surface(modifier = modifier, color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(4.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), tonalElevation = 1.dp) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -174,7 +176,7 @@ private fun formFingerprint(vararg fields: String) = fields.joinToString("") { "
     val originalGroup = remember(originalJson) { originalJson?.let { Json.decodeFromString<Group>(it) } }
     val groupId = rememberSaveable { existing?.id ?: newId() }
     var name by rememberSaveable { mutableStateOf(existing?.name.orEmpty()) }
-    var members by rememberSaveable { mutableStateOf(ArrayList(existing?.members ?: listOf("self"))) }
+    var members by rememberSaveable(stateSaver = EditorIdsSaver) { mutableStateOf(existing?.members ?: listOf("self")) }
     var simplify by rememberSaveable { mutableStateOf(existing?.simplifyDebts ?: true) }
     var kind by rememberSaveable { mutableStateOf(existing?.kind ?: "Group") }
     var icon by rememberSaveable { mutableStateOf(existing?.icon ?: "group") }
@@ -218,8 +220,8 @@ private fun formFingerprint(vararg fields: String) = fields.joinToString("") { "
             Text(if (membersOpen) "Hide members" else "Add members · ${members.size} selected")
         }
         if (existing == null) Text("You can add friends and share an invitation after creating the group.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (membersOpen) EditSection("Members", if (sharedGroup) "Use invitations in Shared groups to connect another person's account. Existing participants stay with the group's history." else "Keep people with existing expenses in the group to preserve its history.") {
-            book.people.filter { if (sharedGroup) it.id in members else existing?.kind != "Direct" || it.id in members }.forEach { person -> PersonToggle(person.name, person.id in members, enabled = !sharedGroup && person.id != "self" && existing?.kind != "Direct", onChange = { checked -> if (!sharedGroup && person.id != "self" && existing?.kind != "Direct") members = ArrayList(if (checked) members + person.id else members - person.id) }) }
+        if (membersOpen) EditSection("Members", subtitle = if (sharedGroup) "Use invitations in Shared groups to connect another person's account. Existing participants stay with the group's history." else "Keep people with existing expenses in the group to preserve its history.") {
+            book.people.filter { if (sharedGroup) it.id in members else existing?.kind != "Direct" || it.id in members }.forEach { person -> PersonToggle(person.name, person.id in members, enabled = !sharedGroup && person.id != "self" && existing?.kind != "Direct", onChange = { checked -> if (!sharedGroup && person.id != "self" && existing?.kind != "Direct") members = if (checked) members + person.id else members - person.id }) }
             if (existing?.kind != "Direct" && !sharedGroup) {
                 HorizontalDivider()
                 if (book.people.size < 2) Text("You can add someone now or invite friends later.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
@@ -229,7 +231,7 @@ private fun formFingerprint(vararg fields: String) = fields.joinToString("") { "
                     scope.launch {
                         localBusy = true; error = null
                         vm.savePerson(Person(id = newFriendId, name = newFriendName, email = newFriendEmail)).onSuccess {
-                            members = ArrayList((members + newFriendId).distinct())
+                            members = (members + newFriendId).distinct()
                             newFriendName = ""; newFriendEmail = ""; newFriendId = newId()
                         }.onFailure { error = it.message }
                         localBusy = false
@@ -239,8 +241,8 @@ private fun formFingerprint(vararg fields: String) = fields.joinToString("") { "
         }
         TextButton(onClick = { optionsOpen = !optionsOpen }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (optionsOpen) "Hide more options" else "More options") }
         if (optionsOpen) {
-        if (existing?.kind != "Direct") EditSection("Trip budget", "An optional total spending limit for this group.") { EditField(budgetInput, { budgetInput = it }, "Trip budget · ₹ (optional)", money = true) }
-        EditSection("Simplify debts", "Suggest repayments based on everyone's net balance, so fewer payments are needed.") {
+        if (existing?.kind != "Direct") EditSection("Trip budget", subtitle = "An optional total spending limit for this group.") { EditField(budgetInput, { budgetInput = it }, "Trip budget · ₹ (optional)", money = true) }
+        EditSection("Simplify debts", subtitle = "Suggest repayments based on everyone's net balance, so fewer payments are needed.") {
             Row(verticalAlignment = Alignment.CenterVertically) { Text("Simplify group debts", Modifier.weight(1f)); Switch(simplify, { simplify = it }) }
             Text("Turn this off to keep repayments between the original payers and participants.", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -337,7 +339,7 @@ private fun formFingerprint(vararg fields: String) = fields.joinToString("") { "
             if (expense.notes.isNotBlank()) EditSection("Notes") { Text(expense.notes) }
             if (expense.receipts.isNotEmpty()) EditSection("Receipt photos") { ReceiptGallery(expense.receipts) }
             val revisions = book.revisions.filter { it.expense.id == expenseId }.sortedByDescending { it.time }
-            if (revisions.isNotEmpty()) EditSection("Edit history", "Previous versions stay available when an expense changes.") {
+            if (revisions.isNotEmpty()) EditSection("Edit history", subtitle = "Previous versions stay available when an expense changes.") {
                 revisions.forEach { revision ->
                     var expanded by rememberSaveable(revision.id) { mutableStateOf(false) }
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

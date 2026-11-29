@@ -1,0 +1,107 @@
+{
+  "version": "0.7.3",
+  "versionCode": 10,
+  "verifiedAtUtc": "2026-11-29T09:30:15.024471+00:00",
+  "tests": {
+    "core": {
+      "tests": 90,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "android": {
+      "tests": 143,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "postgresTests": 53,
+  "hostingTests": 5,
+  "build": {
+    "debug": "passed",
+    "release": "passed"
+  },
+  "lint": {
+    "debug": {
+      "errors": 0,
+      "warnings": 44
+    },
+    "release": {
+      "errors": 0,
+      "warnings": 44
+    }
+  },
+  "apk": {
+    "file": "Kitna-0.7.3.apk",
+    "bytes": 8852011,
+    "sha256": "d2e9c007508ac041cdf5ad427c3c873c469d6a048db3ddc079fd6e19b96a0f54",
+    "package": "app.kitna",
+    "versionName": "0.7.3",
+    "versionCode": 10,
+    "debuggable": false,
+    "certificateSha256": "897263793402895ab3dd755435bb1545564f46a3ebe37247734896ee63e18895",
+    "sameCertificateAsBaseline": true,
+    "baseline": "v0.7.2-verification.json",
+    "apkSignatureVerified": true,
+    "zip16KBAlignmentVerified": true,
+    "native64BitLibraries": [
+      {
+        "library": "lib/arm64-v8a/libandroidx.graphics.path.so",
+        "loadAlignments": [
+          16384,
+          16384,
+          16384
+        ]
+      },
+      {
+        "library": "lib/x86_64/libandroidx.graphics.path.so",
+        "loadAlignments": [
+          16384,
+          16384,
+          16384
+        ]
+      }
+    ],
+    "distribution": "Direct APK release candidate signed with the established update certificate."
+  },
+  "physicalDevice": {
+    "installedAsUpdate": true,
+    "version": "0.7.3",
+    "api": 36,
+    "allBackupRecordsPreserved": true,
+    "receiptBytesPreserved": true,
+    "recordComparisons": {
+      "people": true,
+      "groups": true,
+      "expenses": true,
+      "settlements": true,
+      "comments": true,
+      "revisions": true,
+      "activity": true
+    },
+    "counts": {
+      "people": 6,
+      "groups": 6,
+      "expenses": 20,
+      "settlements": 7,
+      "comments": 0,
+      "revisions": 8,
+      "activity": 60
+    },
+    "receiptCount": 1,
+    "appLinksDomainVerified": true
+  },
+  "emulator": {
+    "api": 35,
+    "nativeZipRestoreOnV072ExactBookAndReceiptBytes": true,
+    "updatedInPlaceToV073": true,
+    "appLinksDomainVerified": true,
+    "verifiedHttpsTestGroupLinkOpenedKitna": true,
+    "pendingInvitationSurvivedProcessRestart": true
+  },
+  "hostEvidence": "hosting/verification-v0.7.3.json",
+  "twoAccountSyncVerified": false,
+  "firstTimeUserSessionsComplete": false,
+  "productionSchemaChange": false
+}

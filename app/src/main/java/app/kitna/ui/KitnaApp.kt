@@ -201,6 +201,7 @@ import java.time.LocalDate
                             }
                             tab=="Friends"->{
                                 item(key="friend-invitations"){InvitationsBanner(cloud){edit("invitations")}}
+                                item(key="friend-connection-review"){FriendConnectionBanner(cloud){personId=null;edit("addFriends")}}
                                 item{OverallSummary(balances);Row{TextButton({personId=null;edit("addFriends")},Modifier.padding(horizontal=16.dp).heightIn(min=48.dp)){Glyph("add",color=MaterialTheme.colorScheme.primary);Spacer(Modifier.width(8.dp));Text("Add friends")};TextButton({groupId=null;route="nonGroup"},Modifier.heightIn(min=48.dp)){Text("Non-group expenses")}}}
                                 val people=b.people.filter{it.id!="self"&&it.name.contains(query,true)}.sortedBy{it.name.lowercase()}
                                 if(people.isEmpty())item{EmptyState("Keep money simple","Add a friend to track what you owe each other.","Add friends"){personId=null;edit("addFriends")}}

@@ -20,6 +20,24 @@ class PagesBundleTest(unittest.TestCase):
         self.assertTrue((output / ".nojekyll").is_file())
         self.assertTrue((output / ".well-known" / "assetlinks.json").is_file())
 
+    def test_policy_and_request_pages_do_not_collect_data_or_execute_scripts(self):
+        output = build()
+        for route in ["privacy", "delete-account"]:
+            html = (output / route / "index.html").read_text(encoding="utf-8")
+            self.assertNotRegex(html, r"<(script|form|iframe)\b")
+            self.assertIn("default-src 'none'", html)
+            self.assertIn("connect-src 'none'", html)
+            style = re.search(r"<style>([\s\S]*?)</style>", html).group(1)
+            digest = base64.b64encode(hashlib.sha256(style.encode()).digest()).decode()
+            self.assertIn("style-src 'sha256-" + digest + "'", html)
+            self.assertIn("mailto:official.mtstudio.dev@gmail.com", html)
+            self.assertIn('href="#main"', html)
+        deletion = (output / "delete-account" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("associated personal data", deletion)
+        self.assertIn("Opening this page or an email draft does not delete anything", deletion)
+        self.assertIn("Google password", deletion)
+        self.assertIn('href="/privacy/"', deletion)
+
 
 if __name__ == "__main__":
     unittest.main()

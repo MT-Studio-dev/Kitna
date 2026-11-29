@@ -29,7 +29,7 @@ def verify():
     checks = []
     html = ""
     association = None
-    for path, local_path in [("/", "index.html"), ("/.nojekyll", ".nojekyll"), ("/.well-known/assetlinks.json", ".well-known/assetlinks.json"), ("/invite/", "invite/index.html")]:
+    for path, local_path in [("/", "index.html"), ("/.nojekyll", ".nojekyll"), ("/.well-known/assetlinks.json", ".well-known/assetlinks.json"), ("/invite/", "invite/index.html"), ("/privacy/", "privacy/index.html"), ("/delete-account/", "delete-account/index.html")]:
         body, content_type, status = read(HOST + path)
         assert body == (output / local_path).read_bytes(), "Published source differs: " + path
         checks.append({"path": path, "httpStatus": status, "contentType": content_type, "redirected": False, "bytes": len(body), "sha256": hashlib.sha256(body).hexdigest(), "matchesMirroredSource": True})
@@ -38,6 +38,13 @@ def verify():
         if path.endswith("assetlinks.json"):
             assert content_type.startswith("application/json")
             association = json.loads(body)
+        if path in ["/privacy/", "/delete-account/"]:
+            policy_page = body.decode("utf-8")
+            assert "<script" not in policy_page and "<form" not in policy_page
+            style = re.search(r"<style>(.*?)</style>", policy_page, re.S).group(1)
+            digest = base64.b64encode(hashlib.sha256(style.encode()).digest()).decode()
+            assert "style-src 'sha256-" + digest + "'" in policy_page
+            assert "connect-src 'none'" in policy_page and "mailto:official.mtstudio.dev@gmail.com" in policy_page
 
     csp = {}
     for tag in ["script", "style"]:
@@ -60,9 +67,10 @@ def verify():
     target = association[0]["target"]
     assert any(statement.get("target", {}).get("androidApp", {}).get("packageName") == target["package_name"] and statement["target"]["androidApp"].get("certificate", {}).get("sha256Fingerprint") in target["sha256_cert_fingerprints"] for statement in statements.get("statements", [])), "Google could not retrieve the signing association"
     revision, _, _ = read("https://api.github.com/repos/" + REPOSITORY + "/commits/main")
-    proof = {"checkedAtUtc": datetime.now(timezone.utc).isoformat(), "host": HOST, "repository": "https://github.com/" + REPOSITORY, "sourceCommit": json.loads(revision)["sha"], "hostingChecks": checks, "contentSecurityPolicy": csp, "financialDataRequested": False, "digitalAssetLinks": {"httpStatus": status, "associationFound": True, "response": statements}, "packageName": target["package_name"], "certificateSha256": target["sha256_cert_fingerprints"], "certificateScope": "Existing development APK signing identity; Play signing is not configured by this file.", "androidDeviceVerification": {"performed": False, "reason": "No connected device during hosting verification; public Google association retrieval is not Android device verification."}, "twoAccountAcceptanceTestPerformed": False, "deferredInstallationService": False}
+    proof = {"checkedAtUtc": datetime.now(timezone.utc).isoformat(), "host": HOST, "repository": "https://github.com/" + REPOSITORY, "sourceCommit": json.loads(revision)["sha"], "hostingChecks": checks, "contentSecurityPolicy": csp, "financialDataRequested": False, "digitalAssetLinks": {"httpStatus": status, "associationFound": True, "response": statements}, "packageName": target["package_name"], "certificateSha256": target["sha256_cert_fingerprints"], "certificateScope": "Existing development APK signing identity; Play signing is not configured by this file.", "androidDeviceVerification": {"performed": False, "reason": "This read-only host check does not exercise Android; see separate device QA evidence for device verification."}, "twoAccountAcceptanceTestPerformed": False, "deferredInstallationService": False}
     proof["download"] = {"url": download_url, "publicRelease": release["html_url"], "assetBytes": asset["size"], "githubAssetDigest": asset.get("digest"), "releaseIsPublic": True}
-    destination = source.parent / "verification-v0.7.2.json"
+    proof["privacyAndDeletion"] = {"privacyPolicy": HOST + "/privacy/", "accountDeletionRequest": HOST + "/delete-account/", "requestMethod": "User-reviewed email to MT Studio support; manual identity verification and case-specific fulfillment.", "containsFormsOrScripts": False, "actualAccountDeletionPerformed": False}
+    destination = source.parent / "verification-v0.7.3.json"
     destination.write_text(json.dumps(proof, indent=2) + "\n", encoding="utf-8", newline="\n")
     return destination
 

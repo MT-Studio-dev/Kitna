@@ -1,0 +1,117 @@
+{
+  "checkedAtUtc": "2026-11-29T08:58:54.557746+00:00",
+  "host": "https://mt-studio-dev.github.io",
+  "repository": "https://github.com/MT-Studio-dev/MT-Studio-dev.github.io",
+  "sourceCommit": "5cdaee4f7d30bab44a8f2a687863b87c81d4fd5f",
+  "hostingChecks": [
+    {
+      "path": "/",
+      "httpStatus": 200,
+      "contentType": "text/html; charset=utf-8",
+      "redirected": false,
+      "bytes": 938,
+      "sha256": "d057a50bdb4d35de563ec161b7f8b4d3cb3489c10f78fcad44115238505e2001",
+      "matchesMirroredSource": true
+    },
+    {
+      "path": "/.nojekyll",
+      "httpStatus": 200,
+      "contentType": "application/octet-stream",
+      "redirected": false,
+      "bytes": 70,
+      "sha256": "97dd513be30838641ddd86a9215091470b1794c8075b1bfc3451b5f50db1c031",
+      "matchesMirroredSource": true
+    },
+    {
+      "path": "/.well-known/assetlinks.json",
+      "httpStatus": 200,
+      "contentType": "application/json; charset=utf-8",
+      "redirected": false,
+      "bytes": 329,
+      "sha256": "955f10fb87acf8f879991b1b1ef092bb3806859fcc194073726913c59bb71dbe",
+      "matchesMirroredSource": true
+    },
+    {
+      "path": "/invite/",
+      "httpStatus": 200,
+      "contentType": "text/html; charset=utf-8",
+      "redirected": false,
+      "bytes": 7345,
+      "sha256": "7558e3a0843d09b256a4c3878cca2253869f46d18da28682842931e58f548a7a",
+      "matchesMirroredSource": true
+    },
+    {
+      "path": "/privacy/",
+      "httpStatus": 200,
+      "contentType": "text/html; charset=utf-8",
+      "redirected": false,
+      "bytes": 10399,
+      "sha256": "69f6ea9263015fbc6c841b765b4cbfc8c10d30a4275e1e7fd6d8b19841e9a312",
+      "matchesMirroredSource": true
+    },
+    {
+      "path": "/delete-account/",
+      "httpStatus": 200,
+      "contentType": "text/html; charset=utf-8",
+      "redirected": false,
+      "bytes": 6437,
+      "sha256": "1f9ecbb82ac6c56fc2fa915b8cf120258506e6f00a69000313044fd88bdf4bdf",
+      "matchesMirroredSource": true
+    }
+  ],
+  "contentSecurityPolicy": {
+    "scriptHashMatches": true,
+    "styleHashMatches": true
+  },
+  "financialDataRequested": false,
+  "digitalAssetLinks": {
+    "httpStatus": 200,
+    "associationFound": true,
+    "response": {
+      "statements": [
+        {
+          "source": {
+            "web": {
+              "site": "https://mt-studio-dev.github.io."
+            }
+          },
+          "relation": "delegate_permission/common.handle_all_urls",
+          "target": {
+            "androidApp": {
+              "packageName": "app.kitna",
+              "certificate": {
+                "sha256Fingerprint": "89:72:63:79:34:02:89:5A:B3:DD:75:54:35:BB:15:45:56:4F:46:A3:EB:E3:72:47:73:48:96:EE:63:E1:88:95"
+              }
+            }
+          }
+        }
+      ],
+      "maxAge": "3230.167827825s"
+    }
+  },
+  "packageName": "app.kitna",
+  "certificateSha256": [
+    "89:72:63:79:34:02:89:5A:B3:DD:75:54:35:BB:15:45:56:4F:46:A3:EB:E3:72:47:73:48:96:EE:63:E1:88:95"
+  ],
+  "certificateScope": "Existing development APK signing identity; Play signing is not configured by this file.",
+  "androidDeviceVerification": {
+    "performed": false,
+    "reason": "This read-only host check does not exercise Android; see separate device QA evidence for device verification."
+  },
+  "twoAccountAcceptanceTestPerformed": false,
+  "deferredInstallationService": false,
+  "download": {
+    "url": "https://github.com/MT-Studio-dev/Kitna/releases/download/v0.7.2/Kitna-0.7.2-dev.apk",
+    "publicRelease": "https://github.com/MT-Studio-dev/Kitna/releases/tag/v0.7.2",
+    "assetBytes": 13369722,
+    "githubAssetDigest": "sha256:8c3e57a824b2479efa755d0818976432ef5b1a2bf1713b8f33d1d68cde252df3",
+    "releaseIsPublic": true
+  },
+  "privacyAndDeletion": {
+    "privacyPolicy": "https://mt-studio-dev.github.io/privacy/",
+    "accountDeletionRequest": "https://mt-studio-dev.github.io/delete-account/",
+    "requestMethod": "User-reviewed email to MT Studio support; manual identity verification and case-specific fulfillment.",
+    "containsFormsOrScripts": false,
+    "actualAccountDeletionPerformed": false
+  }
+}

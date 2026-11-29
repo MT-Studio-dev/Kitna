@@ -1,5 +1,9 @@
 import java.util.Properties
 
+val kitnaLocalSettings = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -14,8 +18,8 @@ android {
         applicationId = "app.kitna"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.7.2"
+        versionCode = 10
+        versionName = "0.7.3"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -24,9 +28,7 @@ android {
     kotlinOptions { jvmTarget = "17" }
     // A local copy of the existing signing key lets updates replace the installed
     // APK without uninstalling it. The private keystore is never part of Git.
-    val localSettings = Properties().apply {
-        rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
-    }
+    val localSettings = kitnaLocalSettings
     defaultConfig {
         buildConfigField("String", "SUPABASE_URL", "\"${localSettings.getProperty("kitna.supabaseUrl", "")}\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"${localSettings.getProperty("kitna.supabasePublishableKey", "")}\"")
@@ -38,9 +40,24 @@ android {
     localSettings.getProperty("kitna.signingStore")?.let { keyPath ->
         signingConfigs.getByName("debug") {
             storeFile = file(keyPath)
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+            storePassword = localSettings.getProperty("kitna.signingStorePassword", "android")
+            keyAlias = localSettings.getProperty("kitna.signingKeyAlias", "androiddebugkey")
+            keyPassword = localSettings.getProperty("kitna.signingKeyPassword", "android")
+        }
+        signingConfigs.create("existingUpdates") {
+            storeFile = file(keyPath)
+            storePassword = localSettings.getProperty("kitna.signingStorePassword", "android")
+            keyAlias = localSettings.getProperty("kitna.signingKeyAlias", "androiddebugkey")
+            keyPassword = localSettings.getProperty("kitna.signingKeyPassword", "android")
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            isDebuggable = false
+            isJniDebuggable = false
+            // Direct APK distribution keeps the established update certificate.
+            // Play distribution requires its own deliberate signing setup.
+            signingConfig = signingConfigs.findByName("existingUpdates")
         }
     }
     buildFeatures { compose = true; buildConfig = true }
@@ -59,6 +76,21 @@ android {
             it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
         }
     }
+}
+val validateKitnaRelease by tasks.registering {
+    doLast {
+        val keyPath = kitnaLocalSettings.getProperty("kitna.signingStore")?.trim().orEmpty()
+        check(keyPath.isNotEmpty() && file(keyPath).isFile) {
+            "Release signing requires the existing Kitna update keystore in ignored local.properties. Do not generate a replacement key."
+        }
+        check(kitnaLocalSettings.getProperty("kitna.supabaseUrl", "").startsWith("https://") &&
+            kitnaLocalSettings.getProperty("kitna.supabasePublishableKey", "").isNotBlank()) {
+            "Configure Kitna's public Supabase URL and publishable key before building the release."
+        }
+    }
+}
+tasks.configureEach {
+    if (name == "preReleaseBuild") dependsOn(validateKitnaRelease)
 }
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 dependencies {

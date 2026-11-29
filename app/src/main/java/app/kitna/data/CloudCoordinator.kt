@@ -22,6 +22,7 @@ data class CloudUiState(
     val collaborationReady: Boolean = false, val pendingInviteKind: String = "group",
     val friendInvitations: List<FriendInvitationStatus> = emptyList(),
     val friendClaims: List<FriendIdentityClaim> = emptyList(),
+    val friendConnectionIssues: List<FriendConnectionIssue> = emptyList(),
     val groupInvitations: List<GroupInvitationStatus> = emptyList(),
     val activeChangeIds: Set<String> = emptySet(), val waitingChangeIds: Set<String> = emptySet(),
     val retryableChangeIds: Set<String> = emptySet(), val inboxLoaded: Boolean = false
@@ -32,6 +33,7 @@ data class CloudUiState(
 }
 data class FriendInvitationStatus(val id: String, val name: String, val email: String, val incoming: Boolean, val status: String, val expiresAt: String)
 data class FriendIdentityClaim(val invitationId: String, val localPersonId: String, val accountName: String, val email: String, val userId: String)
+data class FriendConnectionIssue(val userId: String, val localPersonId: String, val name: String, val message: String, val invitationId: String? = null)
 data class GroupInvitationStatus(val groupId: String, val name: String, val expiresAt: String = "")
 internal fun invitationIsPending(status: String, expiresAt: String, now: Instant = Instant.now()): Boolean = status == "pending" &&
     (expiresAt.isBlank() || runCatching { Instant.parse(expiresAt).isAfter(now) }.getOrDefault(false))
@@ -104,7 +106,7 @@ class CloudCoordinator internal constructor(context: Context, private val store:
                 if (oldAccount != fresh.user.id) store.update { SharedBooks.withoutSharedCache(it) }
                 auth.accept(fresh)
                 if (store.book.value?.people?.firstOrNull { it.id == "self" }?.name == "You") store.update { book -> book.copy(people = book.people.map { if (it.id == "self") it.copy(name = fresh.user.name) else it }) }
-                mutable.update { latest -> latest.copy(session = fresh.user, friendClaims = emptyList(), friendInvitations = emptyList(), groupInvitations = emptyList(), activeChangeIds = emptySet(), waitingChangeIds = emptySet(), retryableChangeIds = emptySet(), inboxLoaded = false) }
+                mutable.update { latest -> latest.copy(session = fresh.user, friendClaims = emptyList(), friendConnectionIssues = emptyList(), friendInvitations = emptyList(), groupInvitations = emptyList(), activeChangeIds = emptySet(), waitingChangeIds = emptySet(), retryableChangeIds = emptySet(), inboxLoaded = false) }
                 notifications.setActiveAccount(fresh.user.id)
                 startPolling()
                 syncWork()
@@ -294,10 +296,11 @@ class CloudCoordinator internal constructor(context: Context, private val store:
             val confirmed = inviteId?.let { friendPreferences.getString("${account.id}:confirmed:$it", null) } == remoteId
             if (historical.accountId.isEmpty() && !verifiedEmailMatches && !confirmed) {
                 val claim = FriendIdentityClaim(requireNotNull(inviteId), historical.id, label, email, remoteId)
-                mutable.update { latest -> latest.copy(friendClaims = latest.friendClaims.filterNot { it.invitationId == inviteId } + claim) }
+                mutable.update { latest -> latest.copy(friendClaims = latest.friendClaims.filterNot { it.invitationId == inviteId } + claim, friendConnectionIssues = latest.friendConnectionIssues.filterNot { it.userId == remoteId }) }
                 return
             }
         }
+        var connectionIssue: FriendConnectionIssue? = null
         store.update { book ->
             val mappedPerson = book.people.find { it.id == mapped && it.id != "self" && (it.accountId.isEmpty() || it.accountId == remoteId) }
             val accountPerson = book.people.find { it.accountId == remoteId }
@@ -306,6 +309,20 @@ class CloudCoordinator internal constructor(context: Context, private val store:
             var connected = book
             if (canonical != null) {
                 listOfNotNull(accountPerson, emailPerson).distinctBy { it.id }.filter { it.id != canonical.id }.forEach {
+                    // These are the two intentional merge refusals in BookActions.mergePeople.
+                    // Defer only this verified connection; no financial history is rewritten and
+                    // unrelated pending expenses must still reach their authorized groups.
+                    val reason = when {
+                        connected.sharedGroups.any { link -> canonical.id in link.people && it.id in link.people } ->
+                            "Existing group history contains two separate people. Ask the group owner to review their identities."
+                        connected.settlements.any { payment -> (payment.from == canonical.id && payment.to == it.id) || (payment.from == it.id && payment.to == canonical.id) } ->
+                            "Existing repayments are recorded between these people, so their histories must stay separate."
+                        else -> null
+                    }
+                    if (reason != null) {
+                        connectionIssue = FriendConnectionIssue(remoteId, canonical.id, canonical.name, "$reason Your records are kept, and other expenses can still share.", inviteId)
+                        return@update book
+                    }
                     connected = BookActions.mergePeople(connected, canonical.id, it.id)
                 }
             }
@@ -313,10 +330,11 @@ class CloudCoordinator internal constructor(context: Context, private val store:
             val uniqueLabel = if (connected.people.any { it.id != existing?.id && it.name.equals(label, true) }) "${label.take(60)} (${email.ifBlank { remoteId.take(8) }.take(35)})" else label
             BookActions.savePerson(connected, (existing ?: Person(name = uniqueLabel)).copy(accountId = remoteId, email = email.ifBlank { existing?.email.orEmpty() }))
         }
+        mutable.update { latest -> latest.copy(friendConnectionIssues = latest.friendConnectionIssues.filterNot { it.userId == remoteId } + listOfNotNull(connectionIssue)) }
     }
     private suspend fun refreshFriends() {
         val result = rpc("kitna_friends", buildJsonObject {}).jsonObject
-        mutable.update { latest -> latest.copy(friendClaims = emptyList()) }
+        mutable.update { latest -> latest.copy(friendClaims = emptyList(), friendConnectionIssues = emptyList()) }
         result["friends"]?.jsonArray?.forEach { connectFriend(it.jsonObject) }
         val pending = result["invitations"]?.jsonArray.orEmpty().map { value -> val row = value.jsonObject
             FriendInvitationStatus(row.getValue("id").jsonPrimitive.content, row["name"]?.jsonPrimitive?.contentOrNull ?: "Friend", row["email"]?.jsonPrimitive?.contentOrNull.orEmpty(), row["incoming"]?.jsonPrimitive?.booleanOrNull == true, row["status"]?.jsonPrimitive?.contentOrNull ?: "pending", row["expiresAt"]?.jsonPrimitive?.contentOrNull.orEmpty())
@@ -359,7 +377,7 @@ class CloudCoordinator internal constructor(context: Context, private val store:
         store.update { SharedBooks.withoutSharedCache(it) }
         auth.clear()
         notifications.setActiveAccount(null)
-        mutable.update { latest -> latest.copy(session = null, message = "Signed out. Local groups have been kept.", lastSync = null, friendInvitations = emptyList(), friendClaims = emptyList(), groupInvitations = emptyList(), activeChangeIds = emptySet(), waitingChangeIds = emptySet(), retryableChangeIds = emptySet(), inboxLoaded = false) }
+        mutable.update { latest -> latest.copy(session = null, message = "Signed out. Local groups have been kept.", lastSync = null, friendInvitations = emptyList(), friendClaims = emptyList(), friendConnectionIssues = emptyList(), groupInvitations = emptyList(), activeChangeIds = emptySet(), waitingChangeIds = emptySet(), retryableChangeIds = emptySet(), inboxLoaded = false) }
     }
     suspend fun removeMember(groupId: String, localPersonId: String): Result<Unit> = perform {
         val link = memberLink(groupId)

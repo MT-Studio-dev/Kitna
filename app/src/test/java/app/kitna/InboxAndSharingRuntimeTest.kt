@@ -46,6 +46,17 @@ class InboxAndSharingRuntimeTest {
         compose.onNodeWithText("2 invitations").assertDoesNotExist()
         compose.onNodeWithText("Review and accept").assertDoesNotExist()
     }
+    @Test fun deferredConnectionsOfferReviewWithoutInflatingIncomingInvitationCounts() {
+        val issue=FriendConnectionIssue("private-user-id","local-friend","Rahul","Existing repayments keep these histories separate.")
+        val state=inbox().copy(friendConnectionIssues=listOf(issue))
+        var reviewed=false
+        compose.setContent { MangaTheme(false) { FriendConnectionBanner(state) { reviewed=true } } }
+        compose.onNodeWithText("Connection needs review").assertIsDisplayed().performClick()
+        assertTrue(reviewed)
+        assertEquals(2,state.incomingInvitationCount)
+        compose.onNodeWithText(issue.userId).assertDoesNotExist()
+        compose.onNodeWithText(issue.localPersonId).assertDoesNotExist()
+    }
     @Test fun unifiedInboxAcceptsTheCorrectTargetsAndRendersBothThemes() {
         val dark = mutableStateOf(false);var friend:String?=null;var group:String?=null
         compose.setContent { MangaTheme(dark.value) { InvitationsScreen(inbox(),false,null,{}, {},{friend=it},{group=it}) } }

@@ -30,6 +30,15 @@ import kotlinx.coroutines.launch
     )
 }
 
+@Composable internal fun FriendConnectionBanner(state: CloudUiState, onReview: () -> Unit) {
+    if (state.session != null && state.friendConnectionIssues.isNotEmpty()) ListItem(
+        modifier = Modifier.clickable(onClick = onReview).heightIn(min = 64.dp),
+        headlineContent = { Text("Connection needs review") },
+        supportingContent = { Text("Your existing history is kept separate") },
+        trailingContent = { Glyph("chevron") }
+    )
+}
+
 /** Uses the foreground sync's cached inbox; opening this screen never starts a second lookup loop. */
 @Composable internal fun InvitationsPanel(vm: KitnaViewModel, onClose: () -> Unit) {
     val state by vm.cloud.state.collectAsStateWithLifecycle()

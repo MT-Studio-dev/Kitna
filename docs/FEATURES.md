@@ -1,5 +1,9 @@
 # Feature and verification matrix
 
+## Version 0.7.3 release candidate
+
+Ambiguous friend connections can be reviewed without stopping unrelated expense sync. Help includes public privacy and verified account-deletion request options. The non-debuggable APK updates the installed app with the existing certificate. See [release notes and executed verification](releases/v0.7.3.md).
+
 ## Version 0.7.2
 
 Aggregate friend settlement with visible actual-payment allocations; automatic suggestions that preserve manual input; main-screen friend/group invitation counts and one acceptance inbox; per-expense local/sharing status and appropriate retry; guarded deletion Undo using the existing outbox and history. No new database migration is required. See [v0.7.2 notes](releases/v0.7.2.md) for final executed verification and infrastructure status.

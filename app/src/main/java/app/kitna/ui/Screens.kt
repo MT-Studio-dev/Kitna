@@ -19,7 +19,6 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -79,7 +78,8 @@ internal fun LazyListScope.expenseRows(book:Book,expenses:List<Expense>,onClick:
             val net=(e.payers["self"]?:0)-(e.shares["self"]?:0)
             val emphasis=expenseEmphasis(e.amount,settings[e.groupId]?.budget,largest[e.groupId]?:0L)
             Column(Modifier.fillMaxWidth().background(if(emphasis==ExpenseEmphasis.Large)MaterialTheme.colorScheme.primaryContainer.copy(alpha=.32f) else MaterialTheme.colorScheme.background)) {
-            if(LocalDensity.current.fontScale>1.25f||LocalConfiguration.current.screenWidthDp<340){
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if(LocalDensity.current.fontScale>1.25f||maxWidth<340.dp){
                 Column(Modifier.fillMaxWidth().clickable{onClick(e)}.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                         CategoryIcon(e.category,size=36)
@@ -105,6 +105,7 @@ internal fun LazyListScope.expenseRows(book:Book,expenses:List<Expense>,onClick:
                     Text(if(net>0)"you lent" else if(net<0)"you borrowed" else "your share",style=MaterialTheme.typography.labelSmall,color=if(net>0)Owed else if(net<0)Owe else MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(money(if(net==0L)e.shares["self"]?:0 else kotlin.math.abs(net)),style=if(emphasis==ExpenseEmphasis.Large)MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,fontWeight=if(emphasis==ExpenseEmphasis.Large)FontWeight.Bold else FontWeight.Normal,color=if(net>0)Owed else if(net<0)Owe else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            }
             }
             }
             if(cloudState!=null)ExpenseSharingStatus(book,e,cloudState,Modifier.padding(horizontal=16.dp,vertical=4.dp),onRetry,onReview)

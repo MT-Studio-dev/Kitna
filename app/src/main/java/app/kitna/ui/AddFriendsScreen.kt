@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -33,6 +34,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /** Local search is immediate. Only a selected contact URI is read; no address-book permission or upload. */
+private val SelectedFriendsSaver = Saver<List<String>, ArrayList<String>>(save = { ArrayList(it) }, restore = { it.toList() })
 @Composable internal fun AddFriendsScreen(
     book: Book, vm: KitnaViewModel, group: Group? = null,
     onClose: () -> Unit, onAccount: () -> Unit
@@ -42,7 +44,7 @@ import kotlinx.coroutines.launch
     val cloud by vm.cloud.state.collectAsStateWithLifecycle()
     val saving by vm.saving.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
-    var selected by rememberSaveable(group?.id) { mutableStateOf(arrayListOf<String>()) }
+    var selected by rememberSaveable(group?.id, stateSaver = SelectedFriendsSaver) { mutableStateOf<List<String>>(emptyList()) }
     var name by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
     var phone by rememberSaveable { mutableStateOf("") }
@@ -143,6 +145,12 @@ import kotlinx.coroutines.launch
             if (group != null || '@' in query) item { ListItem(modifier = Modifier.clickable(enabled = !busy && canAddMembers) { if (cloud.session == null) { emailAfterSignIn = true; signIn() } else manualEntry(true) }.heightIn(min = 56.dp), leadingContent = { Glyph("mail") }, headlineContent = { Text("Invite by email") }) }
             error?.let { text -> item { Text(text, Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Assertive }, color = MaterialTheme.colorScheme.error) } }
             notice?.let { text -> item { Text(text, Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.primary) } }
+            if (group == null && cloud.friendConnectionIssues.isNotEmpty()) {
+                item { SectionLabel("Connections to review") }
+                items(cloud.friendConnectionIssues, key = { "connection:${it.userId}" }) { issue ->
+                    ListItem(leadingContent = { Avatar(issue.name) }, headlineContent = { Text("${issue.name} · connection needs review") }, supportingContent = { Text(issue.message) })
+                }
+            }
             if (group == null && cloud.friendClaims.isNotEmpty()) {
                 item { SectionLabel("Confirm your friend") }
                 items(cloud.friendClaims, key = { "claim:${it.invitationId}" }) { claim ->
@@ -152,7 +160,7 @@ import kotlinx.coroutines.launch
                     }, trailingContent = {
                         TextButton(onClick = {
                             if (!busy) { localBusy = true; error = null; scope.launch {
-                                try { vm.cloud.confirmFriendClaim(claim.invitationId).onSuccess { notice = "$localName connected" }.onFailure { error = it.message } }
+                                try { vm.cloud.confirmFriendClaim(claim.invitationId).onSuccess { notice = if (vm.cloud.state.value.friendConnectionIssues.any { it.localPersonId == claim.localPersonId }) "Existing history needs review. Your records are kept separate." else "$localName connected" }.onFailure { error = it.message } }
                                 finally { localBusy = false }
                             } }
                         }, enabled = !busy) { Text("Connect") }
@@ -162,12 +170,12 @@ import kotlinx.coroutines.launch
             if (group == null && cloud.friendInvitations.isNotEmpty()) {
                 item { SectionLabel("Invitations") }
                 items(cloud.friendInvitations, key = { "invite:${it.id}" }) { invite ->
-                    ListItem(leadingContent = { Avatar(invite.name) }, headlineContent = { Text(if (invite.incoming) "${invite.name} invited you" else "Invite to ${invite.email.ifBlank { invite.name }}") }, supportingContent = { Text(when (invite.status) { "expired" -> "Expired"; "revoked" -> "Revoked"; "accepted" -> if (cloud.friendClaims.any { it.invitationId == invite.id }) "Accepted · confirm their identity" else "Connected"; else -> if (invite.incoming) "Accept to connect on Kitna" else "Waiting for acceptance" }) }, trailingContent = {
+                    ListItem(leadingContent = { Avatar(invite.name) }, headlineContent = { Text(if (invite.incoming) "${invite.name} invited you" else "Invite to ${invite.email.ifBlank { invite.name }}") }, supportingContent = { Text(when (invite.status) { "expired" -> "Expired"; "revoked" -> "Revoked"; "accepted" -> if (cloud.friendClaims.any { it.invitationId == invite.id }) "Accepted · confirm their identity" else if (cloud.friendConnectionIssues.any { it.invitationId == invite.id }) "Accepted · connection needs review" else "Connected"; else -> if (invite.incoming) "Accept to connect on Kitna" else "Waiting for acceptance" }) }, trailingContent = {
                         if (invite.status == "pending") TextButton(onClick = {
                             if (!busy) { localBusy = true; error = null; scope.launch {
                                 try {
                                     val result = if (invite.incoming) vm.cloud.acceptFriendInvitation(invitationId = invite.id) else vm.cloud.revokeFriendInvitation(invite.id)
-                                    result.onSuccess { notice = if (invite.incoming) "Friend connected" else "Invitation revoked" }.onFailure { error = it.message }
+                                    result.onSuccess { notice = if (invite.incoming && vm.cloud.state.value.friendConnectionIssues.any { it.invitationId == invite.id }) "Invitation accepted. Review the existing history below." else if (invite.incoming) "Friend connected" else "Invitation revoked" }.onFailure { error = it.message }
                                 } finally { localBusy = false }
                             } }
                         }, enabled = !busy) { Text(if (invite.incoming) "Accept" else "Revoke") }

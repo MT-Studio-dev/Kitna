@@ -2,7 +2,9 @@
 
 Kitna is MT Studio's Android expense tracker. Keep local records without an account, or sign in with Google to collaborate on selected expense ledgers through Supabase. Kitna records external repayments; it does not move money or verify bank transfers.
 
-**Download:** [Kitna v0.7.2 development APK](https://github.com/MT-Studio-dev/Kitna/releases/download/v0.7.2/Kitna-0.7.2-dev.apk) · [Release notes and checksum](https://github.com/MT-Studio-dev/Kitna/releases/tag/v0.7.2)
+**Download:** [Kitna v0.7.3 release candidate APK](https://github.com/MT-Studio-dev/Kitna/releases/download/v0.7.3/Kitna-0.7.3.apk) · [Release notes and checksum](https://github.com/MT-Studio-dev/Kitna/releases/tag/v0.7.3)
+
+v0.7.3 keeps expense sync working when a historical friend connection needs review. It includes a release build with debugging disabled, updated Help, and links to the [Kitna privacy policy](https://mt-studio-dev.github.io/privacy/) and [account-deletion requests](https://mt-studio-dev.github.io/delete-account/). See the [release candidate verification](docs/releases/v0.7.3.md) for device checks and the remaining manual tests.
 
 ## Version 0.7.2
 
@@ -55,7 +57,7 @@ Invitation links now use MT Studio's controlled `https://mt-studio-dev.github.io
 
 ## Data and updates
 
-Application identity stays `app.kitna`; version code is 9, version name 0.7.2. Room remains schema 1 with compatible serialized defaults. Update safety copies, existing database and receipt locations remain intact. Hidden non-group ledgers reuse the established integer-paise accounting and backup format without adding visible groups. Sharing is explicit and selected-ledger only.
+Application identity stays `app.kitna`. v0.7.3 uses version code 10 and Room schema 1. Update safety copies, existing database and receipt locations remain intact. Hidden non-group ledgers reuse the established integer-paise accounting and backup format without adding visible groups. Sharing is explicit and selected-ledger only.
 
 Install the newer APK over the existing app using the same signing identity. Uninstalling or clearing app data deletes local records/photos; Android automatic backup is disabled. Keep a complete portable ZIP before changing devices. See [UPDATES.md](docs/UPDATES.md) and [TRIP_FEATURES.md](docs/TRIP_FEATURES.md).
 
@@ -69,10 +71,8 @@ cd supabase/tests
 npm test
 ```
 
-SDK/build-tool paths and existing development signing settings stay in ignored `local.properties`. First-time dependencies require internet. The installable development APK is `app/build/outputs/apk/debug/app-debug.apk`. A distribution copy and actual verification totals are recorded in the v0.7.2 release notes.
+SDK paths and signing settings stay in ignored `local.properties`. `:app:assembleRelease` creates the signed distribution APK at `app/build/outputs/apk/release/app-release.apk`. Use the existing update key and see the [build verification](docs/releases/v0.7.3.md) before distribution.
 
-**Final v0.7.2 verification:** 225 core/Android tests (90 + 135), 50 separate local PostgreSQL tests and 4 hosting tests passed. Debug assembly succeeded; lint reported 0 errors and 52 warnings. Hosted invitation content, CSP hashes and signing association were verified; Android's device-level association still needs a connected phone. No new SQL migration was required. The signed development APK is `releases/Kitna-0.7.2-dev.apk`; see the [release notes](docs/releases/v0.7.2.md).
-
-Native screenshot artifacts are simulated Android windows, not physical-device evidence. Real Google consent, two-account expense/receipt synchronization, App Link domain verification, physical TalkBack, contact/camera provider behavior and background notification delivery still require device checks. The Supabase Free plan retains its normal quotas and inactivity behavior; local/offline data remains available.
+**v0.7.3 verification:** 233 core/Android tests (90 + 143), 53 PostgreSQL tests and 5 hosting tests passed. Both builds and both lint variants passed with 0 lint errors and 44 warnings each. A physical phone upgrade preserved the exported records and receipt bytes. The verified invitation link opened Kitna on the emulator. Two-account collaboration and first-time-user feedback remain release checks.
 
 Support: [official.mtstudio.dev@gmail.com](mailto:official.mtstudio.dev@gmail.com). Creator: [MT Studio](https://github.com/MT-Studio-dev).
