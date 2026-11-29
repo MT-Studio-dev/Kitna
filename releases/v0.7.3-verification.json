@@ -90,7 +90,10 @@
       "activity": 60
     },
     "receiptCount": 1,
-    "appLinksDomainVerified": true
+    "appLinksDomainVerified": true,
+    "existingMemberHttpsLinkOpenedGroup": true,
+    "documentPickerReceiptAttached": true,
+    "expenseUndoSynced": true
   },
   "emulator": {
     "api": 35,
@@ -98,10 +101,33 @@
     "updatedInPlaceToV073": true,
     "appLinksDomainVerified": true,
     "verifiedHttpsTestGroupLinkOpenedKitna": true,
-    "pendingInvitationSurvivedProcessRestart": true
+    "pendingInvitationSurvivedProcessRestart": true,
+    "secondGoogleAccountJoinedSharedGroup": true,
+    "receivedAndRenderedSharedReceipt": true,
+    "receivedRestoredExpense": true,
+    "offlineExpenseSurvivedProcessRestart": true,
+    "offlineExpenseRetriedWithoutDuplicate": true,
+    "conflictingEditRetainedForReviewAndDidNotOverwriteAcceptedEdit": true,
+    "discardingTestDraftRestoredAcceptedVersion": true,
+    "networkSettingsReinstated": true,
+    "syncedSettlementAndZeroBalance": true
   },
   "hostEvidence": "hosting/verification-v0.7.3.json",
-  "twoAccountSyncVerified": false,
+  "twoAccountSyncVerified": true,
   "firstTimeUserSessionsComplete": false,
-  "productionSchemaChange": false
+  "productionSchemaChange": false,
+  "githubRelease": {
+    "url": "https://github.com/MT-Studio-dev/Kitna/releases/tag/v0.7.3",
+    "apkUrl": "https://github.com/MT-Studio-dev/Kitna/releases/download/v0.7.3/Kitna-0.7.3.apk",
+    "sourceCommit": "b3a8dc05884dd0a86f8c4535faac760c305d367c",
+    "publicDownloadChecksumVerified": true,
+    "prerelease": true
+  },
+  "unverifiedDeviceWorkflows": [
+    "live friend invitation acceptance",
+    "physical TalkBack",
+    "camera provider",
+    "contact picker provider",
+    "background notification delivery"
+  ]
 }

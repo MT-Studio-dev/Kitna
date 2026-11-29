@@ -1,5 +1,5 @@
 {
-  "checkedAtUtc": "2026-11-29T08:58:54.557746+00:00",
+  "checkedAtUtc": "2026-11-29T09:33:55.927447+00:00",
   "host": "https://mt-studio-dev.github.io",
   "repository": "https://github.com/MT-Studio-dev/MT-Studio-dev.github.io",
   "sourceCommit": "5cdaee4f7d30bab44a8f2a687863b87c81d4fd5f",
@@ -86,7 +86,7 @@
           }
         }
       ],
-      "maxAge": "3230.167827825s"
+      "maxAge": "1128.664900333s"
     }
   },
   "packageName": "app.kitna",

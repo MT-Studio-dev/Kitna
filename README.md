@@ -73,6 +73,6 @@ npm test
 
 SDK paths and signing settings stay in ignored `local.properties`. `:app:assembleRelease` creates the signed distribution APK at `app/build/outputs/apk/release/app-release.apk`. Use the existing update key and see the [build verification](docs/releases/v0.7.3.md) before distribution.
 
-**v0.7.3 verification:** 233 core/Android tests (90 + 143), 53 PostgreSQL tests and 5 hosting tests passed. Both builds and both lint variants passed with 0 lint errors and 44 warnings each. A physical phone upgrade preserved the exported records and receipt bytes. The verified invitation link opened Kitna on the emulator. Two-account collaboration and first-time-user feedback remain release checks.
+**v0.7.3 verification:** 233 core/Android tests (90 + 143), 53 PostgreSQL tests and 5 hosting tests passed. Both builds and both lint variants passed with 0 lint errors and 44 warnings each. The Motorola upgrade preserved records and receipt bytes. The phone and emulator verified App Links, exchanged a receipt and repayment, and tested offline retry and conflicting edits with two Google accounts. First-time-user feedback is pending.
 
 Support: [official.mtstudio.dev@gmail.com](mailto:official.mtstudio.dev@gmail.com). Creator: [MT Studio](https://github.com/MT-Studio-dev).

@@ -35,7 +35,7 @@ For another signing identity, use `hosting/invitations/assetlinks.template.json`
 
 ### Android device verification and remaining checks
 
-On 29 November 2026, `pm verify-app-links` / `pm get-app-links` reported the host **verified** on a physical Motorola Edge 50 Pro running API 36 with Kitna **v0.7.2** and the same published signing identity. At this point, launching an actual HTTPS invitation and testing the v0.7.3 update were still pending. See the separately recorded [v0.7.3 verification](../releases/v0.7.3-verification.json) for later device results; public host checks alone are not device evidence.
+On 29 November 2026, `pm get-app-links` reported the host **verified** on a Motorola Edge 50 Pro running API 36 and a Google Play emulator running API 35, both with Kitna v0.7.3. The phone's native share sheet showed the actual group invitation URL. Android routed the link to Kitna on both devices. The emulator recovered the pending invitation after restart and a second Google account joined the test group. The phone reopened its existing membership using the same link. See [v0.7.3 device evidence](../releases/v0.7.3-verification.json) for the scope of these checks.
 
 Install an APK signed by the published certificate and containing the configured host. On an internet-connected Android 12+ device, request re-verification, wait for the asynchronous verifier, then inspect:
 
