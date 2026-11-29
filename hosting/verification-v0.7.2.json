@@ -1,8 +1,8 @@
 {
-  "checkedAtUtc": "2026-11-29T04:30:11.261254+00:00",
+  "checkedAtUtc": "2026-11-29T04:39:41.070128+00:00",
   "host": "https://mt-studio-dev.github.io",
   "repository": "https://github.com/MT-Studio-dev/MT-Studio-dev.github.io",
-  "sourceCommit": "78d2cddae123bd6160d3209c2ec10849e53849bd",
+  "sourceCommit": "3c2211a750ccb97694f5c5239b76b829241c4b29",
   "hostingChecks": [
     {
       "path": "/",
@@ -37,7 +37,7 @@
       "contentType": "text/html; charset=utf-8",
       "redirected": false,
       "bytes": 7345,
-      "sha256": "0e16d7642bd035141a0221f0d6a48fdf0430daa5effe5e6d508ab5c56a089fa7",
+      "sha256": "7558e3a0843d09b256a4c3878cca2253869f46d18da28682842931e58f548a7a",
       "matchesMirroredSource": true
     }
   ],
@@ -68,7 +68,7 @@
           }
         }
       ],
-      "maxAge": "3555.342035002s"
+      "maxAge": "2985.556292839s"
     }
   },
   "packageName": "app.kitna",
@@ -81,5 +81,12 @@
     "reason": "No connected device during hosting verification; public Google association retrieval is not Android device verification."
   },
   "twoAccountAcceptanceTestPerformed": false,
-  "deferredInstallationService": false
+  "deferredInstallationService": false,
+  "download": {
+    "url": "https://github.com/MT-Studio-dev/Kitna/releases/download/v0.7.2/Kitna-0.7.2-dev.apk",
+    "publicRelease": "https://github.com/MT-Studio-dev/Kitna/releases/tag/v0.7.2",
+    "assetBytes": 13369722,
+    "githubAssetDigest": "sha256:8c3e57a824b2479efa755d0818976432ef5b1a2bf1713b8f33d1d68cde252df3",
+    "releaseIsPublic": true
+  }
 }

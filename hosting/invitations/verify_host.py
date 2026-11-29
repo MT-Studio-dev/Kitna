@@ -47,6 +47,12 @@ def verify():
         csp[tag + "HashMatches"] = True
     assert "connect-src 'none'" in html
     assert not re.search(r'<script[^>]+src=', html)
+    download_url = re.search(r'href="(https://github.com/MT-Studio-dev/Kitna/releases/download/[^\"]+\.apk)"', html).group(1)
+    release_tag = download_url.split("/download/", 1)[1].split("/", 1)[0]
+    release_body, _, _ = read("https://api.github.com/repos/MT-Studio-dev/Kitna/releases/tags/" + release_tag)
+    release = json.loads(release_body)
+    assert not release["draft"], "APK release is not public"
+    asset = next(asset for asset in release["assets"] if asset["browser_download_url"] == download_url)
 
     api = "https://digitalassetlinks.googleapis.com/v1/statements:list?" + urlencode({"source.web.site": HOST, "relation": "delegate_permission/common.handle_all_urls"})
     data, _, status = read(api)
@@ -55,6 +61,7 @@ def verify():
     assert any(statement.get("target", {}).get("androidApp", {}).get("packageName") == target["package_name"] and statement["target"]["androidApp"].get("certificate", {}).get("sha256Fingerprint") in target["sha256_cert_fingerprints"] for statement in statements.get("statements", [])), "Google could not retrieve the signing association"
     revision, _, _ = read("https://api.github.com/repos/" + REPOSITORY + "/commits/main")
     proof = {"checkedAtUtc": datetime.now(timezone.utc).isoformat(), "host": HOST, "repository": "https://github.com/" + REPOSITORY, "sourceCommit": json.loads(revision)["sha"], "hostingChecks": checks, "contentSecurityPolicy": csp, "financialDataRequested": False, "digitalAssetLinks": {"httpStatus": status, "associationFound": True, "response": statements}, "packageName": target["package_name"], "certificateSha256": target["sha256_cert_fingerprints"], "certificateScope": "Existing development APK signing identity; Play signing is not configured by this file.", "androidDeviceVerification": {"performed": False, "reason": "No connected device during hosting verification; public Google association retrieval is not Android device verification."}, "twoAccountAcceptanceTestPerformed": False, "deferredInstallationService": False}
+    proof["download"] = {"url": download_url, "publicRelease": release["html_url"], "assetBytes": asset["size"], "githubAssetDigest": asset.get("digest"), "releaseIsPublic": True}
     destination = source.parent / "verification-v0.7.2.json"
     destination.write_text(json.dumps(proof, indent=2) + "\n", encoding="utf-8", newline="\n")
     return destination

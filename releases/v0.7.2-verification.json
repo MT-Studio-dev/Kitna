@@ -44,5 +44,12 @@
   "hostingEvidence": "hosting/verification-v0.7.2.json",
   "physicalDeviceUiVerified": false,
   "twoAccountSyncVerified": false,
-  "androidAppLinksDeviceVerified": false
+  "androidAppLinksDeviceVerified": false,
+  "githubRelease": {
+    "url": "https://github.com/MT-Studio-dev/Kitna/releases/tag/v0.7.2",
+    "id": 462073735,
+    "sourceCommit": "e1a5cff4e370e62bf4ce39e396726de2dbf1435e",
+    "apkUrl": "https://github.com/MT-Studio-dev/Kitna/releases/download/v0.7.2/Kitna-0.7.2-dev.apk",
+    "publicDownloadChecksumVerified": true
+  }
 }
