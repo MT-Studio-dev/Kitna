@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -40,6 +41,7 @@ private val SelectedFriendsSaver = Saver<List<String>, ArrayList<String>>(save =
     onClose: () -> Unit, onAccount: () -> Unit
 ) {
     val context = LocalContext.current
+    val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     val cloud by vm.cloud.state.collectAsStateWithLifecycle()
     val saving by vm.saving.collectAsStateWithLifecycle()
@@ -51,6 +53,8 @@ private val SelectedFriendsSaver = Saver<List<String>, ArrayList<String>>(save =
     var personId by rememberSaveable { mutableStateOf(newId()) }
     var manual by rememberSaveable { mutableStateOf(false) }
     var optional by rememberSaveable { mutableStateOf(false) }
+    var withoutEmail by rememberSaveable { mutableStateOf(false) }
+    var memberEmailId by rememberSaveable(group?.id) { mutableStateOf<String?>(null) }
     var inviteAfterSave by rememberSaveable { mutableStateOf(false) }
     var localBusy by remember { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -63,14 +67,16 @@ private val SelectedFriendsSaver = Saver<List<String>, ArrayList<String>>(save =
     val busy = saving || localBusy || cloud.busy
     val currentGroup = group?.let { original -> book.groups.find { it.id == original.id } ?: original }
     val groupLink = group?.let { selectedGroup -> book.sharedGroups.find { it.groupId == selectedGroup.id } }
-    val canAddMembers = groupLink == null || (!groupLink.revoked && groupLink.snapshot?.group?.ownerId == cloud.session?.id)
-    val members = currentGroup?.members.orEmpty().toSet()
-    val matches = remember(book.people, query) { book.people.filter { it.id != "self" && (query.isBlank() || it.name.contains(query.trim(), true) || it.email.contains(query.trim(), true) || it.phone.contains(query.trim(), true)) }.sortedBy { it.name.lowercase() } }
+    val canAddMembers = groupLink == null || (!groupLink.revoked && cloud.session != null && groupLink.snapshot?.group?.ownerId == cloud.session?.id)
+    val members = currentGroup?.let(book::activeMemberIds).orEmpty().toSet()
+    val formerMembers = currentGroup?.let(book::inactiveMemberIds).orEmpty()
+    val matches = remember(book, query) { book.visibleFriends().filter { query.isBlank() || it.name.contains(query.trim(), true) || it.email.contains(query.trim(), true) || it.phone.contains(query.trim(), true) }.sortedBy { it.name.lowercase() } }
+    val removedFriends = remember(book, query) { book.people.filter { it.id != "self" && it.hiddenFromFriends && !book.isFriendVisible(it.id) && (query.isBlank() || it.name.contains(query.trim(), true) || it.email.contains(query.trim(), true) || it.phone.contains(query.trim(), true)) }.sortedBy { it.name.lowercase() } }
 
     fun manualEntry(invite: Boolean = false) {
         personId = newId(); name = query.takeUnless { '@' in it || it.any(Char::isDigit) }.orEmpty()
         email = query.takeIf { '@' in it }.orEmpty(); phone = query.takeIf { it.isNotBlank() && '@' !in it && it.any(Char::isDigit) }.orEmpty()
-        optional = email.isNotBlank() || phone.isNotBlank(); inviteAfterSave = invite; error = null; manual = true
+        optional = email.isNotBlank() || phone.isNotBlank(); withoutEmail = false; inviteAfterSave = invite; error = null; manual = true
     }
     fun signIn() {
         if (localBusy || cloud.busy) return
@@ -87,7 +93,7 @@ private val SelectedFriendsSaver = Saver<List<String>, ArrayList<String>>(save =
                 context.contentResolver.query(uri, arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use { cursor ->
                     if (cursor.moveToFirst()) {
                         name = cursor.getString(0).orEmpty(); phone = cursor.getString(1).orEmpty(); email = ""
-                        personId = newId(); optional = phone.isNotBlank(); inviteAfterSave = false; manual = true
+                        personId = newId(); optional = phone.isNotBlank(); withoutEmail = false; inviteAfterSave = false; manual = true
                     }
                 }
             }.onFailure { error = "Could not open this contact. You can add their name manually." }
@@ -125,9 +131,14 @@ private val SelectedFriendsSaver = Saver<List<String>, ArrayList<String>>(save =
             if (emailAfterSignIn) { emailAfterSignIn = false; manualEntry(true) }
         }
     }
+    fun selectMember(person: Person, checked: Boolean) {
+        if (!checked) selected = ArrayList(selected - person.id)
+        else if (person.email.isBlank()) { focus.clearFocus(); memberEmailId = person.id; error = null }
+        else selected = ArrayList((selected + person.id).distinct())
+    }
     val editing = book.people.find { it.id == editingId }
     if (editing != null) {
-        PersonEditor(book, editing, vm) { editingId = null }
+        PersonEditor(book, editing, vm, onRemoved = { editingId = null; notice = "Removed from friends; history is kept" }, onRestored = { editingId = null; notice = "${editing.name} added back to friends" }) { editingId = null }
         return
     }
     BackHandler(onBack = onClose)
@@ -138,6 +149,7 @@ private val SelectedFriendsSaver = Saver<List<String>, ArrayList<String>>(save =
     }) }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).imePadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item { OutlinedTextField(query, { query = it }, label = { Text("Enter name, email or phone number") }, singleLine = true, leadingIcon = { Glyph("search") }, modifier = Modifier.fillMaxWidth().padding(16.dp)) }
+            if (group != null) item { Text("Add members with an email address, or choose Add without email. In shared groups, saved emails receive an invitation in Kitna.", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (!canAddMembers) item { Text("Only the group owner can add members.", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             item { ListItem(modifier = Modifier.clickable(enabled = !busy) { if (group != null) shareGroup() else shareFriend(null) }.heightIn(min = 56.dp), leadingContent = { Glyph("share") }, headlineContent = { Text("Share invite link") }) }
             item { ListItem(modifier = Modifier.clickable(enabled = !busy && canAddMembers) { runCatching { contacts.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)) }.onFailure { error = "No contacts app is available. Add your friend manually." } }.heightIn(min = 56.dp), leadingContent = { Glyph("friends") }, headlineContent = { Text("Add from contacts") }) }
@@ -186,35 +198,48 @@ private val SelectedFriendsSaver = Saver<List<String>, ArrayList<String>>(save =
             if (matches.isEmpty()) item { Text(if (query.isBlank()) "Add someone by name to start splitting expenses." else "No saved friends match. Add them by name or invite their email.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(matches, key = { it.id }) { person ->
                 val added = person.id in members
-                ListItem(modifier = Modifier.clickable(enabled = !busy && !added && canAddMembers) { if (group == null) editingId = person.id else selected = ArrayList(if (person.id in selected) selected - person.id else selected + person.id) }.heightIn(min = 64.dp), leadingContent = { Avatar(person.name) }, headlineContent = { Text(person.name) }, supportingContent = {
-                    Text(when { added -> "Already in group"; person.accountId.isNotBlank() -> "Connected on Kitna"; person.email.isNotBlank() -> person.email; person.phone.isNotBlank() -> person.phone; else -> "Track expenses together" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val former = person.id in formerMembers
+                val selectable = !busy && !added && canAddMembers && !(former && groupLink != null)
+                ListItem(modifier = Modifier.clickable(enabled = selectable) { if (group == null) editingId = person.id else selectMember(person, person.id !in selected) }.heightIn(min = 64.dp), leadingContent = { Avatar(person.name) }, headlineContent = { Text(person.name) }, supportingContent = {
+                    Text(when { added -> "Already in group"; former && groupLink != null -> "Previously removed · invite by email"; former -> "Previously removed"; person.accountId.isNotBlank() -> "Connected on Kitna"; person.email.isNotBlank() -> person.email; person.phone.isNotBlank() -> person.phone; group != null -> "Email needed · tap to add"; else -> "Track expenses together" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }, trailingContent = {
-                    if (group != null) Checkbox(checked = added || person.id in selected, onCheckedChange = if (added || busy || !canAddMembers) null else ({ checked -> selected = ArrayList(if (checked) selected + person.id else selected - person.id) }), enabled = !added && !busy && canAddMembers)
+                    if (group != null) Checkbox(checked = added || person.id in selected, onCheckedChange = if (!selectable) null else ({ checked -> selectMember(person, checked) }), enabled = selectable)
                     else TextButton({ shareFriend(person.id) }, enabled = !busy) { Text("Invite") }
+                })
+            }
+            if (removedFriends.isNotEmpty()) item { HorizontalDivider(Modifier.padding(vertical = 8.dp)); SectionLabel("Removed friends"); Text("Add someone back to reuse their existing expenses and group memberships.", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
+            items(removedFriends, key = { "removed:${it.id}" }) { person ->
+                ListItem(leadingContent = { Avatar(person.name) }, headlineContent = { Text(person.name) }, supportingContent = { Text("History kept") }, trailingContent = {
+                    TextButton({ if (!busy) scope.launch { localBusy = true; error = null; vm.restorePerson(person.id).onSuccess { notice = "${person.name} added back to friends" }.onFailure { error = it.message }; localBusy = false } }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Add back") }
                 })
             }
         }
     }
     if (manual) ModalBottomSheet(onDismissRequest = { if (!busy) manual = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 20.dp, vertical = 12.dp).heightIn(max = 600.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(if (inviteAfterSave) "Invite by email" else "Add a friend", style = MaterialTheme.typography.titleLarge)
+            Text(if (inviteAfterSave) "Invite by email" else if (group != null) "Add a member" else "Add a friend", style = MaterialTheme.typography.titleLarge)
             OutlinedTextField(name, { name = it; error = null }, label = { Text("Friend's name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            if (optional || inviteAfterSave) {
-                OutlinedTextField(email, { email = it; error = null }, label = { Text(if (inviteAfterSave) "Google email" else "Email (optional)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
+            if (optional || inviteAfterSave || group != null) {
+                OutlinedTextField(email, { email = it; error = null }, label = { Text(if (inviteAfterSave) "Google email" else if (group != null && !withoutEmail) "Email address" else "Email (optional)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
                 if (!inviteAfterSave) OutlinedTextField(phone, { phone = it; error = null }, label = { Text("Phone (optional)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
             } else TextButton({ optional = true }) { Text("Add email or phone") }
-            Text(if (inviteAfterSave) "They accept after signing in with this verified Google email. No email message is sent automatically." else "No account is needed. You can invite them later.", style = MaterialTheme.typography.bodySmall)
+            if (group != null && !inviteAfterSave) TextButton({ withoutEmail = !withoutEmail; error = null }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !busy) { Text(if (withoutEmail) "Use an email instead" else "Add without email") }
+            Text(if (inviteAfterSave) "They accept after signing in with this verified Google email. No email message is sent automatically." else if (groupLink != null && !withoutEmail) "After you add them to the shared group, they can accept in Kitna with this email. No email message is sent." else if (group != null && !withoutEmail) "Save their email for an invitation later. No invitation is sent automatically." else "No account is needed. You can invite them later.", style = MaterialTheme.typography.bodySmall)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Button(onClick = {
         if (!busy) { localBusy = true; error = null; scope.launch {
             try {
+                val address = EmailAddress.normalize(email)
+                require(group == null || inviteAfterSave || withoutEmail || address.isNotBlank()) { "Enter an email address, or choose Add without email." }
                 val existing = book.people.find { it.id != "self" && ((email.isNotBlank() && it.email.equals(email.trim(), true)) || (phone.isNotBlank() && it.phone.filter(Char::isDigit) == phone.filter(Char::isDigit)) || it.name.equals(name.trim(), true)) }
                 require(!inviteAfterSave || existing == null || existing.email.equals(email.trim(), true)) { "This name is already saved. Open that friend to add their email, then invite them." }
-                val person = existing ?: Person(id = personId, name = name.trim(), email = email, phone = phone)
-                if (existing == null) vm.savePerson(person).getOrThrow()
+                val person = existing?.let { if (address.isNotBlank() && it.email.isBlank()) it.copy(email = address) else it } ?: Person(id = personId, name = name.trim(), email = address, phone = phone)
+                require(group == null || withoutEmail || person.email.isNotBlank()) { "Add their email first, or choose Add without email." }
+                if (existing != person) vm.savePerson(person).getOrThrow()
+                if (person.hiddenFromFriends) vm.restorePerson(person.id).getOrThrow()
                 if (inviteAfterSave) {
                     if (group != null) {
-                        if (person.id !in members) vm.addGroupMembers(group.id, setOf(person.id)).getOrThrow()
+                        if (person.id !in members && !(groupLink != null && person.id in formerMembers)) vm.addGroupMembers(group.id, setOf(person.id)).getOrThrow()
                         vm.cloud.inviteEmail(group.id, person.id, person.name, email).getOrThrow()
                     } else vm.cloud.sendFriendEmail(person.id, email).getOrThrow()
                     notice = "Invitation ready. They can accept in Kitna."
@@ -223,10 +248,15 @@ private val SelectedFriendsSaver = Saver<List<String>, ArrayList<String>>(save =
             } catch (failure: Exception) { if (failure is CancellationException) throw failure; error = failure.message ?: "Could not add this friend." }
             finally { localBusy = false }
         } }
-    }, enabled = !busy && name.isNotBlank() && (!inviteAfterSave || email.isNotBlank()), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (busy) "Adding…" else if (inviteAfterSave) "Invite" else "Add friend") }
+    }, enabled = !busy && name.isNotBlank() && (!inviteAfterSave || email.isNotBlank()) && (group == null || withoutEmail || email.isNotBlank()), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (busy) "Adding…" else if (inviteAfterSave) "Invite" else if (group != null) "Select member" else "Add friend") }
             TextButton({ manual = false }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Cancel") }
         }
     }
+    memberEmailId?.let { id -> book.people.find { it.id == id }?.let { person ->
+        GroupMemberEmailPrompt(person, busy, onDismiss = { memberEmailId = null },
+            onSaveEmail = { address -> vm.savePerson(person.copy(email = address)) },
+            onSelected = { selected = ArrayList((selected + person.id).distinct()); memberEmailId = null })
+    } }
 }
 
 internal fun shareInvitation(context: android.content.Context, message: String) {

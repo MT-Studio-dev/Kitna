@@ -53,7 +53,7 @@ internal data class ExpenseFilter(val category:String="All categories",val perso
 }
 @Composable internal fun DetailSummary(description:String,net:Long,onSettle:()->Unit,onBalances:()->Unit,archived:Boolean,hasDebts:Boolean=false,appearance:Group?=null,onSummary:(()->Unit)?=null,onBudget:(()->Unit)?=null,onMembers:(()->Unit)?=null){
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-        if(appearance!=null)GroupHeader(appearance,description)
+        if(appearance!=null)GroupHeader(appearance,description,onMembers)
         else Text(description,Modifier.padding(horizontal=20.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         Text(if(net==0L&&hasDebts) "Net ${money(0)} \u00b7 repayments remain" else if(net==0L) "You're all settled up" else if(net>0) "You are owed ${money(net)}" else "You owe ${money(-net)}",modifier=Modifier.padding(horizontal=20.dp),color=if(net==0L)MaterialTheme.colorScheme.onSurface else if(net>0)Owed else Owe,style=MaterialTheme.typography.titleMedium)
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal=16.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -61,7 +61,7 @@ internal data class ExpenseFilter(val category:String="All categories",val perso
             OutlinedButton(onBalances,Modifier.heightIn(min=48.dp)){Text("Balances")}
             if(onSummary!=null)OutlinedButton(onSummary,Modifier.heightIn(min=48.dp)){Text("Trip summary")}
             if(onBudget!=null)OutlinedButton(onBudget,Modifier.heightIn(min=48.dp)){Text("Budget")}
-            if(onMembers!=null)OutlinedButton(onMembers,Modifier.heightIn(min=48.dp)){Text("Invite friends")}
+            if(onMembers!=null&&appearance==null)OutlinedButton(onMembers,Modifier.heightIn(min=48.dp)){Text("People")}
         }
         if(archived)Text("Archived group \u00b7 restore it in group settings to make changes.",Modifier.padding(horizontal=20.dp),style=MaterialTheme.typography.bodySmall)
     }

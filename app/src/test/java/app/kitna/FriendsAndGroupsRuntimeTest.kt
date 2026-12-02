@@ -66,7 +66,7 @@ class FriendsAndGroupsRuntimeTest {
     }
     @Test fun memberSelectionAddsMultiplePeopleInOneSaveAndMarksExistingMembers() {
         val group = Group("home", "Home", listOf("self", "alex"))
-        seed(Book(people = listOf(Person("self", "You"), Person("alex", "Alex"), Person("sam", "Sam"), Person("rahul", "Rahul")), groups = listOf(group)))
+        seed(Book(people = listOf(Person("self", "You"), Person("alex", "Alex"), Person("sam", "Sam", email = "sam@example.com"), Person("rahul", "Rahul", email = "rahul@example.com")), groups = listOf(group)))
         var closed = false
         friends(group) { closed = true }
         compose.onNodeWithText("Already in group").assertExists()

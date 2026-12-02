@@ -219,4 +219,84 @@ class CloudCoordinatorRuntimeTest {
             assertEquals("Latest offline draft", reopened.book.value!!.expenses.single().notes)
         } finally { reopened.close() }
     }
+
+    @Test fun aConnectedFriendJoiningANewSlotDoesNotBreakHistoricalOrPendingExpenseProjection() = runBlocking {
+        val fixture = fixture()
+        val historical = fixture.initial.participants.single { it.id != fixture.initial.myParticipantId }
+        val base = SharedBooks.applySnapshot(fixture.queued.copy(pendingChanges = emptyList()), fixture.initial.copy(participants = fixture.initial.participants.map { if (it.id == historical.id) it.copy(userId = null) else it }), owner)
+        val queued = SharedBooks.queueChanges(base, BookActions.saveExpense(base, base.expenses.single().copy(notes = "Offline expense preserved")), owner)
+        val command = queued.pendingChanges.single()
+        val joined = RemoteParticipant("33333333-3333-4333-8333-333333333333", "Alex", friend)
+        val saved = serverAccepted(fixture.initial.copy(participants = listOf(joined) + fixture.initial.participants.map { if (it.id == historical.id) it.copy(userId = null) else it }), command)
+        val network = Network(
+            Reply("/rest/v1/rpc/kitna_status", body = """{"ready":true}"""),
+            Reply("/rest/v1/rpc/kitna_apply", body = json.encodeToString(saved)),
+            Reply("/rest/v1/rpc/kitna_sync", body = syncResponse(saved, includeSnapshot = false)))
+        val connected = queued.copy(people = queued.people.map { if (it.id == "alex") it.copy(accountId = friend) else it })
+        val store = loadBook(connected)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val cloud = coordinator(store, scope, network)
+            cloud.sync().getOrThrow()
+            val after = store.book.value!!
+            assertEquals("Offline expense preserved", after.expenses.single().notes)
+            assertEquals(connected.expenses.single().payers, after.expenses.single().payers)
+            assertEquals(connected.expenses.single().shares, after.expenses.single().shares)
+            assertEquals(historical.id, after.sharedGroups.single().people["alex"])
+            assertTrue(after.sharedGroups.single().people.any { it.value == joined.id && it.key != "alex" })
+            assertTrue(after.pendingChanges.isEmpty())
+            assertEquals(command.id, json.parseToJsonElement(calls(network, "kitna_apply").single().sent.toString("UTF-8")).jsonObject["p_command_id"]?.jsonPrimitive?.content)
+            assertNotNull(cloud.state.value.lastSync)
+        } finally { scope.cancel(); store.close() }
+    }
+
+    @Test fun malformedGroupKeepsItsCacheAndQueueWhileOtherGroupsSyncAndAFullRetryRepairsIt() = runBlocking {
+        val fixture = fixture()
+        val accepted = SharedBooks.applySnapshot(fixture.queued.copy(pendingChanges = emptyList()), fixture.initial, owner)
+        val base = SharedBooks.queueChanges(accepted, BookActions.saveExpense(accepted, accepted.expenses.single().copy(notes = "Retain this offline change")), owner)
+        val command = base.pendingChanges.single()
+        val repaired = serverAccepted(fixture.initial, command)
+        val unknown = "44444444-4444-4444-8444-444444444444"
+        val record = fixture.initial.records.single()
+        val badExpense = json.decodeFromJsonElement<Expense>(record.payload).copy(payers = mapOf(unknown to 50000))
+        val broken = fixture.initial.copy(records = listOf(record.copy(payload = json.encodeToJsonElement(badExpense).jsonObject)))
+        val otherGroup = "55555555-5555-4555-8555-555555555555"
+        val otherSelf = "66666666-6666-4666-8666-666666666666"
+        val otherFriend = "77777777-7777-4777-8777-777777777777"
+        val otherBill = Expense("88888888-8888-4888-8888-888888888888", otherGroup, "Another group remains available", 1000, mapOf(otherSelf to 1000), mapOf(otherSelf to 500, otherFriend to 500))
+        val healthy = SharedSnapshot(RemoteGroup(otherGroup, "Home", ownerId = owner), listOf(RemoteParticipant(otherSelf, "Owner", owner), RemoteParticipant(otherFriend, "Alex", friend)),
+            records = listOf(RemoteRecord("expense", otherBill.id, json.encodeToJsonElement(otherBill).jsonObject, 1)), myParticipantId = otherSelf, revision = 1)
+        fun response(first: SharedSnapshot, includeOther: Boolean, includeFirst: Boolean = true) = buildJsonObject {
+            put("groups", JsonArray((if (includeFirst) listOf(json.encodeToJsonElement(first)) else emptyList()) + if (includeOther) listOf(json.encodeToJsonElement(healthy)) else emptyList()))
+            put("memberGroupIds", JsonArray(listOf(JsonPrimitive(first.group.id), JsonPrimitive(otherGroup))))
+        }.toString()
+        val network = Network(
+            Reply("/rest/v1/rpc/kitna_status", body = """{"ready":true}"""), Reply("/rest/v1/rpc/kitna_apply", body = json.encodeToString(broken)), Reply("/rest/v1/rpc/kitna_sync", body = response(broken, true)),
+            Reply("/rest/v1/rpc/kitna_status", body = """{"ready":true}"""), Reply("/rest/v1/rpc/kitna_sync", body = response(repaired, false)),
+            Reply("/rest/v1/rpc/kitna_status", body = """{"ready":true}"""), Reply("/rest/v1/rpc/kitna_apply", body = json.encodeToString(repaired)), Reply("/rest/v1/rpc/kitna_sync", body = response(repaired, includeOther = false, includeFirst = false)))
+        val store = loadBook(base)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val cloud = coordinator(store, scope, network)
+            assertTrue(cloud.sync().isFailure)
+            val failed = store.book.value!!
+            assertEquals(base.expenses.single(), failed.expenses.single { it.groupId == base.groups.single().id })
+            assertTrue(failed.expenses.any { it.description == otherBill.description })
+            assertEquals(base.pendingChanges, failed.pendingChanges)
+            assertTrue(failed.sharedGroups.single { it.remoteId == fixture.initial.group.id }.needsRefresh)
+            assertTrue(cloud.state.value.message.orEmpty().contains("pending changes are kept"))
+            assertFalse(cloud.state.value.message.orEmpty().contains(unknown))
+            assertNull(cloud.state.value.lastSync)
+            cloud.sync().getOrThrow()
+            val retryBody = json.parseToJsonElement(calls(network, "kitna_sync")[1].sent.toString("UTF-8")).jsonObject
+            assertFalse(retryBody.getValue("p_revisions").jsonObject.containsKey(fixture.initial.group.id))
+            assertTrue(retryBody.getValue("p_revisions").jsonObject.containsKey(otherGroup))
+            assertFalse(store.book.value!!.sharedGroups.any { it.needsRefresh })
+            assertTrue(store.book.value!!.pendingChanges.isEmpty())
+            assertEquals(listOf(command.id, command.id), calls(network, "kitna_apply").map { json.parseToJsonElement(it.sent.toString("UTF-8")).jsonObject.getValue("p_command_id").jsonPrimitive.content })
+            assertEquals(base.expenses.single(), store.book.value!!.expenses.single { it.groupId == base.groups.single().id })
+            assertNotNull(cloud.state.value.lastSync)
+            BookValidation.validate(store.book.value!!)
+        } finally { scope.cancel(); store.close() }
+    }
 }

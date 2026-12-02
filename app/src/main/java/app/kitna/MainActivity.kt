@@ -15,6 +15,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.kitna.ui.KitnaApp
 import app.kitna.ui.MangaTheme
+import app.kitna.ui.BugReportHost
+import app.kitna.ui.ShakeToReportSetting
+import app.kitna.data.BugReportController
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -28,6 +31,7 @@ class MainActivity : ComponentActivity() {
             })
             val dark = theme == "Dark" || (theme == "System" && isSystemInDarkTheme())
             MangaTheme(dark) {
+                val bugReports = remember { BugReportController(this@MainActivity) }
                 val background = MaterialTheme.colorScheme.background.toArgb()
                 SideEffect {
                     @Suppress("DEPRECATION")
@@ -36,7 +40,9 @@ class MainActivity : ComponentActivity() {
                     window.navigationBarColor = background
                     WindowInsetsControllerCompat(window, window.decorView).apply { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark }
                 }
-                KitnaApp(theme = theme, onTheme = { theme = it; preferences.edit().putString("theme", it).apply() }, vm = model)
+                KitnaApp(theme = theme, onTheme = { theme = it; preferences.edit().putString("theme", it).apply() }, vm = model,
+                    onReportBug = bugReports::open, bugReportSettings = { ShakeToReportSetting(bugReports) })
+                BugReportHost(this@MainActivity, bugReports)
             }
         }
     }

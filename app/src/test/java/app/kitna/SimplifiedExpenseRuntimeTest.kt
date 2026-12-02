@@ -56,6 +56,24 @@ class SimplifiedExpenseRuntimeTest {
         assertTrue(vm.book.value!!.revisions.isEmpty())
     }
 
+    @Test fun duplicatingAnExpenseWithARemovedMemberSplitsOnlyWithActiveMembers() {
+        val vm = model()
+        val old = Expense("old", group.id, "Dinner", 1000, mapOf("alex" to 1000), mapOf("self" to 500, "alex" to 500))
+        val removed = BookActions.removeLocalGroupMember(sample.copy(expenses = listOf(old)), group.id, "alex")
+        runBlocking { vm.store.replace(removed) }
+        compose.setContent { MaterialTheme { ExpenseEditor(removed, old, group.id, vm, duplicate = true) {} } }
+        compose.onNodeWithContentDescription("Choose split method").performClick()
+        compose.onNodeWithContentDescription("Include Alex").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Include Sam").assertIsOn()
+        compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithText("Save").performClick()
+        compose.waitUntil(10_000) { vm.book.value?.expenses?.size == 2 }
+        val saved = vm.book.value!!.expenses.single { it.id != old.id }
+        assertEquals(mapOf("self" to 1000L), saved.payers)
+        assertEquals(mapOf("self" to 500L, "sam" to 500L), saved.shares)
+        assertEquals(old, vm.book.value!!.expenses.single { it.id == old.id })
+    }
+
     @Test fun mainEntrySelectsMultipleFriendsAndSavesWithoutVisibleGroup() {
         val vm = model()
         var closed = false

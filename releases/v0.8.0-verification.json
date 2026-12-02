@@ -1,0 +1,89 @@
+{
+  "verifiedAtUtc": "2026-12-02T13:23:34.900043+00:00",
+  "apk": {
+    "file": "Kitna-0.8.0.apk",
+    "bytes": 8984151,
+    "sha256": "ec85b187408aded7cdc9961bfdbc0764047265d096be4783306023c2c033a4ed",
+    "package": "app.kitna",
+    "versionName": "0.8.0",
+    "versionCode": 13,
+    "debuggable": false,
+    "certificateSha256": "897263793402895ab3dd755435bb1545564f46a3ebe37247734896ee63e18895",
+    "sameCertificateAsBaseline": true,
+    "baseline": "v0.7.5-verification.json",
+    "apkSignatureVerified": true,
+    "zip16KBAlignmentVerified": true,
+    "native64BitLibraries": [
+      {
+        "library": "lib/arm64-v8a/libandroidx.graphics.path.so",
+        "loadAlignments": [
+          16384,
+          16384,
+          16384
+        ]
+      },
+      {
+        "library": "lib/x86_64/libandroidx.graphics.path.so",
+        "loadAlignments": [
+          16384,
+          16384,
+          16384
+        ]
+      }
+    ],
+    "distribution": "Direct APK update with the established certificate; not a Play signing migration."
+  },
+  "roomSchema": 1,
+  "tests": {
+    "app": {
+      "passed": 232,
+      "total": 232
+    },
+    "core": {
+      "passed": 98,
+      "total": 98
+    }
+  },
+  "testExecution": "Full 227-test Android run, then affected-feature reruns adding five tests and repairing failures; 232 unique Android tests pass. Core test task up-to-date and 98 passing recorded results retained.",
+  "lint": {
+    "debug": {
+      "errors": 0,
+      "warnings": 59
+    },
+    "release": {
+      "errors": 0,
+      "warnings": 59
+    },
+    "notes": "Warnings are dependency updates, KTX/style recommendations, existing icon/context warnings and composable naming; no new API-level errors."
+  },
+  "emulator": {
+    "androidApi": 35,
+    "upgrade": "Installed debug version 0.8.0/code13 over existing 0.7.5; cached groups, history and member QA balance remained visible.",
+    "notificationPermission": "Observed introductory explanation, native notification dialog, denial, contextual Settings retry, second native dialog and grant. POST_NOTIFICATIONS confirmed granted afterwards.",
+    "liveUpdateCheck": "Public GitHub release-list check displayed installed0.8.0 and up-to-date status. No newer published build exists; an end-to-end newer APK download/install was not exercised.",
+    "shakeReport": "Injected separated acceleration peaks opened report, restored sensor values. Screenshot captured pre-report App updates screen.",
+    "openPopupScreenshot": "Shook while Theme dropdown was open; report preview included the dropdown and Settings background.",
+    "reportArchive": "Generated ZIP passed integrity validation, contained report.txt/diagnostics.txt/screenshot.png, app version13 and static route events; diagnostics contained no email addresses. Android share chooser opened and was cancelled; nothing sent."
+  },
+  "phone": {
+    "model": "Motorola edge50pro",
+    "previousVersion": "0.7.4",
+    "version": "0.8.0",
+    "versionCode": 13,
+    "installResult": "Success using adb install-r, no uninstall or data-clear action",
+    "firstInstallTimeUnchanged": "2026-12-02 13:50:53 Asia/Kolkata",
+    "packageLastUpdateTime": "2026-12-02 18:50:46 Asia/Kolkata",
+    "recordCounts": "Not directly inspected on physical device; in-place package upgrade and existing install identity verified."
+  },
+  "distribution": {
+    "published": false,
+    "artifact": "releases/Kitna-0.8.0.apk",
+    "checksum": "releases/Kitna-0.8.0.apk.sha256",
+    "futureUpdates": "Read public MT-Studio-dev/Kitna published releases; preview channel included by default."
+  },
+  "backend": "No migration deployed. Existing protocol3 supports invitations/removal; prepared protocol4 remains required for private invitation readback and inactive member imports.",
+  "limitations": [
+    "Android14+ popup screenshot path verified on API35; Android10-13 omit open-dialog screenshots with explanation.",
+    "Physical shake sensitivity on the Motorola has not been tested by a person."
+  ]
+}

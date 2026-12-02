@@ -8,7 +8,7 @@ import java.util.UUID
 @Serializable data class RemoteGroup(
     val id: String, val name: String, val kind: String = "Group", val archived: Boolean = false,
     val simplifyDebts: Boolean = true, val icon: String = "group", val color: String = "teal",
-    val budget: Long? = null, val version: Long = 1, val ownerId: String = ""
+    val budget: Long? = null, val version: Long = 1, val ownerId: String = "", val deleted: Boolean = false
 )
 @Serializable data class RemoteParticipant(val id: String, val name: String, val userId: String? = null, val active: Boolean = true)
 @Serializable data class RemoteRecord(val kind: String, val id: String, val payload: JsonObject, val version: Long, val actorId: String? = null, val imported: Boolean = false)
@@ -23,13 +23,16 @@ import java.util.UUID
     val groupId: String, val remoteId: String, val accountId: String, val myParticipantId: String,
     val people: Map<String, String>, val entities: Map<String, String> = emptyMap(),
     val userIds: Map<String, String> = emptyMap(), val versions: Map<String, Long> = emptyMap(),
-    val snapshot: SharedSnapshot? = null, val revoked: Boolean = false
+    val snapshot: SharedSnapshot? = null, val revoked: Boolean = false, val needsRefresh: Boolean = false
 )
 @Serializable data class SharedChange(
     val id: String = newId(), val accountId: String, val groupId: String, val kind: String,
     val entityId: String, val expectedVersion: Long = 0, val payload: String,
     val error: String? = null, val conflict: Boolean = false
 )
+
+/** A failed projection keeps the previous complete local book and its durable outbox untouched. */
+class SharedMappingFailure : IllegalArgumentException("Kitna could not match everyone in this shared group. Your records and pending changes are kept. Try syncing again; if this continues, export a backup and contact support.")
 
 /** Maps a shared group's stable identities into this device's legacy local ledger. */
 object SharedBooks {
@@ -40,16 +43,18 @@ object SharedBooks {
     private fun recordId(link: SharedGroupLink, kind: String, id: String) = link.entities[entityKey(kind, id)]
         ?: if (kind in setOf("revision", "activity")) UUID.nameUUIDFromBytes("kitna:${link.remoteId}:$kind:$id".toByteArray(Charsets.UTF_8)).toString()
         else uuid("${link.remoteId}:$kind", id)
+    private fun participantId(ids: Map<String, String>, id: String): String = ids[id] ?: throw SharedMappingFailure()
     private fun expense(value: Expense, groupId: String, ids: Map<String, String>, id: String): Expense = value.copy(
         id = id, groupId = groupId,
-        payers = value.payers.mapKeys { ids.getValue(it.key) }, shares = value.shares.mapKeys { ids.getValue(it.key) },
-        splitWeights = value.splitWeights.mapKeys { ids.getValue(it.key) }
+        payers = value.payers.mapKeys { participantId(ids, it.key) }, shares = value.shares.mapKeys { participantId(ids, it.key) },
+        splitWeights = value.splitWeights.mapKeys { participantId(ids, it.key) }
     )
     private fun settlement(value: Settlement, groupId: String, ids: Map<String, String>, id: String) = value.copy(
-        id = id, groupId = groupId, from = ids.getValue(value.from), to = ids.getValue(value.to)
+        id = id, groupId = groupId, from = participantId(ids, value.from), to = participantId(ids, value.to)
     )
     private fun groupPayload(group: Group, link: SharedGroupLink) = buildJsonObject {
         put("id", link.remoteId); put("name", group.name); put("kind", group.kind); put("archived", group.archived)
+        put("deleted", group.deleted)
         put("simplifyDebts", group.simplifyDebts); put("icon", group.icon); put("color", group.color)
         put("budget", group.budget?.let(::JsonPrimitive) ?: JsonNull)
     }
@@ -57,6 +62,7 @@ object SharedBooks {
     fun prepareShare(book: Book, groupId: String, accountId: String): Book {
         require(book.sharedGroups.none { it.groupId == groupId }) { "This group is already shared." }
         val group = book.groups.first { it.id == groupId }
+        require(!group.deleted) { "Restore this deleted group before sharing it." }
         require(!group.archived) { "Restore this group before sharing it." }
         val remoteId = UUID.nameUUIDFromBytes("kitna:group:$accountId:${group.id}".toByteArray(Charsets.UTF_8)).toString()
         val people = group.members.associateWith { UUID.nameUUIDFromBytes("kitna:$remoteId:participant:$it".toByteArray(Charsets.UTF_8)).toString() }
@@ -86,7 +92,8 @@ object SharedBooks {
             put("p_participants", JsonArray(group.members.map { id -> buildJsonObject {
                 val person = book.people.first { it.id == id }
                 put("id", people.getValue(id)); put("name", person.name); put("isSelf", id == "self")
-                if (id != "self" && person.email.isNotBlank()) put("email", EmailAddress.normalize(person.email))
+                if (id in group.inactiveMembers) put("inactive", true)
+                else if (id != "self" && person.email.isNotBlank()) put("email", EmailAddress.normalize(person.email))
             } }))
             put("p_records", JsonArray(records))
         }
@@ -104,6 +111,7 @@ object SharedBooks {
             val old = before.groups.firstOrNull { it.id == original.groupId } ?: continue
             val group = changed.groups.firstOrNull { it.id == original.groupId }
             require(group != null) { "Shared groups cannot be deleted locally. Archive the group instead." }
+            require(group.deleted == old.deleted) { "Delete or restore shared groups through their server-backed group controls." }
             val oldExpenses = before.expenses.filter { it.groupId == group.id }.associateBy { it.id }
             val newExpenses = changed.expenses.filter { it.groupId == group.id }.associateBy { it.id }
             val oldPayments = before.settlements.filter { it.groupId == group.id }.associateBy { it.id }
@@ -115,6 +123,7 @@ object SharedBooks {
             require(before.pendingChanges.none { it.groupId == group.id && it.error != null }) { "Resolve this group's pending sync issue before editing it again. Your draft is kept in Shared groups." }
             require(accountId == original.accountId && !original.revoked) { "Sign in with this group's account to edit shared records." }
             require(group.members == old.members) { "Use shared-group invitations to add members. Existing ledger participants must stay in the group." }
+            require(group.inactiveMembers == old.inactiveMembers) { "Use group member controls to change who is active. Historical participants must stay with their records." }
             require(newExpenses.keys.containsAll(oldExpenses.keys) && newPayments.keys.containsAll(oldPayments.keys)) { "Use the delete/restore controls to keep shared history." }
             val entities = original.entities.toMutableMap()
             fun enqueue(kind: String, id: String, payload: JsonObject) {
@@ -147,22 +156,31 @@ object SharedBooks {
         require(snapshot.participants.any { it.id == snapshot.myParticipantId && it.active }) { "This account is not a member of the group." }
         val old = book.sharedGroups.firstOrNull { it.remoteId == snapshot.group.id && it.accountId == accountId }
         val localGroupId = old?.groupId ?: snapshot.group.id.takeUnless { id -> book.groups.any { it.id == id } } ?: "shared:${snapshot.group.id}"
-        val peopleMap = old?.people?.toMutableMap() ?: mutableMapOf()
-        val userIds = old?.userIds?.toMutableMap() ?: mutableMapOf()
+        require(snapshot.participants.map { it.id }.distinct().size == snapshot.participants.size) { "The group returned duplicate participants. Your records are kept; try syncing again." }
+        // Reserve every known historical slot before looking up newly joined accounts. A friend
+        // can join a new slot while their connected local identity already represents an unclaimed
+        // historical slot; assigning that same local key twice would lose the old remote mapping.
+        val preserved = snapshot.participants.filter { it.id != snapshot.myParticipantId }.mapNotNull { participant ->
+            old?.people?.entries?.firstOrNull { it.value == participant.id && it.key != "self" }?.let { participant.id to it.key }
+        }.toMap()
+        val reserved = preserved.values.toSet()
+        val peopleMap = mutableMapOf<String, String>()
+        val userIds = mutableMapOf<String, String>()
         val people = book.people.toMutableList()
-        for (participant in snapshot.participants) {
-            val existing = peopleMap.entries.firstOrNull { it.value == participant.id }?.key
-            val localId = if (participant.id == snapshot.myParticipantId) "self" else existing
-                ?: participant.userId?.let { user -> people.firstOrNull { it.accountId == user }?.id }
-                ?: participant.userId?.let { user -> book.sharedGroups.flatMap { it.userIds.entries }.firstOrNull { it.value == user }?.key }
-                ?: "shared-person:${participant.id}"
+        for (participant in snapshot.participants.sortedWith(compareByDescending<RemoteParticipant> { it.id == snapshot.myParticipantId }.thenByDescending { it.active })) {
+            fun available(id: String) = id != "self" && id !in reserved && id !in peopleMap && people.any { it.id == id }
+            val localId = if (participant.id == snapshot.myParticipantId) "self" else preserved[participant.id]
+                ?: participant.userId?.takeIf { it != accountId }?.let { user -> people.firstOrNull { it.accountId == user && available(it.id) }?.id }
+                ?: participant.userId?.takeIf { it != accountId }?.let { user -> book.sharedGroups.asSequence().flatMap { it.userIds.entries.asSequence() }.firstOrNull { it.value == user && available(it.key) }?.key }
+                ?: "shared-person:${participant.id}".also { if (it in peopleMap || it in reserved) throw SharedMappingFailure() }
             peopleMap[localId] = participant.id
             participant.userId?.let { userIds[localId] = it }
             if (localId != "self") {
                 val at = people.indexOfFirst { it.id == localId }
                 val previous = people.getOrNull(at)
                 require(participant.userId == null || previous?.accountId.isNullOrEmpty() || previous?.accountId == participant.userId) { "This historical participant is linked to a different verified account." }
-                val person = (previous ?: Person(localId, participant.name)).copy(name = participant.name, accountId = participant.userId ?: previous?.accountId.orEmpty())
+                val account = participant.userId?.takeIf { user -> user != accountId && people.none { it.id != localId && it.accountId == user } } ?: previous?.accountId.orEmpty()
+                val person = (previous ?: Person(localId, participant.name)).copy(name = participant.name, accountId = account)
                 if (at < 0) people += person else people[at] = person
             }
         }
@@ -184,10 +202,12 @@ object SharedBooks {
         }
         val comments = snapshot.records.filter { it.kind == "comment" }.map {
             val value = json.decodeFromJsonElement<Comment>(it.payload)
-            value.copy(id = localId("comment", value.id), expenseId = localId("expense", value.expenseId), authorId = reverse.getValue(value.authorId))
+            value.copy(id = localId("comment", value.id), expenseId = localId("expense", value.expenseId), authorId = participantId(reverse, value.authorId))
         }
-        val group = Group(localGroupId, snapshot.group.name, snapshot.participants.map { reverse.getValue(it.id) },
-            snapshot.group.archived, snapshot.group.kind, snapshot.group.simplifyDebts, snapshot.group.icon, snapshot.group.color, snapshot.group.budget)
+        val group = Group(localGroupId, snapshot.group.name, snapshot.participants.map { participantId(reverse, it.id) },
+            snapshot.group.archived, snapshot.group.kind, snapshot.group.simplifyDebts, snapshot.group.icon, snapshot.group.color, snapshot.group.budget,
+            inactiveMembers = snapshot.participants.filterNot { it.active }.map { participantId(reverse, it.id) }.toSet(),
+            deleted = snapshot.group.deleted)
         val versions = snapshot.records.associate { entityKey(it.kind, it.id) to it.version } + (entityKey("group", snapshot.group.id) to snapshot.group.version)
         val link = SharedGroupLink(localGroupId, snapshot.group.id, accountId, snapshot.myParticipantId, peopleMap, entities, userIds, versions, snapshot)
         val oldExpenseIds = book.expenses.filter { it.groupId == localGroupId }.map { it.id }.toSet()
@@ -206,7 +226,7 @@ object SharedBooks {
             when (change.kind) {
                 "expense" -> { val value = localExpense(json.decodeFromJsonElement<Expense>(payload)); result = result.copy(expenses = result.expenses.filterNot { it.id == value.id } + value) }
                 "settlement" -> { val raw = json.decodeFromJsonElement<Settlement>(payload); val value = settlement(raw, localGroupId, reverse, localId("settlement", raw.id)); result = result.copy(settlements = result.settlements.filterNot { it.id == value.id } + value) }
-                "comment" -> { val raw = json.decodeFromJsonElement<Comment>(payload); val value = raw.copy(id = localId("comment", raw.id), expenseId = localId("expense", raw.expenseId), authorId = reverse.getValue(raw.authorId)); result = result.copy(comments = result.comments.filterNot { it.id == value.id } + value) }
+                "comment" -> { val raw = json.decodeFromJsonElement<Comment>(payload); val value = raw.copy(id = localId("comment", raw.id), expenseId = localId("expense", raw.expenseId), authorId = participantId(reverse, raw.authorId)); result = result.copy(comments = result.comments.filterNot { it.id == value.id } + value) }
                 "group" -> { val raw = json.decodeFromJsonElement<RemoteGroup>(payload); result = result.copy(groups = result.groups.map { if (it.id == localGroupId) it.copy(name = raw.name, kind = raw.kind, archived = raw.archived, simplifyDebts = raw.simplifyDebts, icon = raw.icon, color = raw.color, budget = raw.budget) else it }) }
             }
         }

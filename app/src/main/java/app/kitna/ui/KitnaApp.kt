@@ -11,11 +11,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,7 +39,7 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun KitnaApp(theme:String,onTheme:(String)->Unit,vm:KitnaViewModel=viewModel()) {
+@Composable fun KitnaApp(theme:String,onTheme:(String)->Unit,vm:KitnaViewModel=viewModel(),onReportBug:()->Unit={},bugReportSettings:@Composable ()->Unit={}) {
     val book by vm.book.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val fileTransferBusy by vm.fileTransferBusy.collectAsStateWithLifecycle()
@@ -67,10 +69,14 @@ import java.time.LocalDate
     var leavingGroupId by rememberSaveable{mutableStateOf<String?>(null)}
     var groupSettingsReturn by rememberSaveable{mutableStateOf("group")}
     val scope=rememberCoroutineScope();val context=LocalContext.current;val snackbar=remember{SnackbarHostState()}
+    val appUpdates=rememberAppUpdates()
+    val listStateHolder=rememberSaveableStateHolder()
+    LaunchedEffect(route){app.kitna.data.DiagnosticLog.event("screen_"+route.replace(Regex("([A-Z])"),"_$1").lowercase())}
     val onboardingPreferences=remember(context){context.getSharedPreferences("onboarding",android.content.Context.MODE_PRIVATE)}
     var onboarding by rememberSaveable{mutableStateOf(!onboardingPreferences.getBoolean("complete",false))}
     var onboardingError by rememberSaveable{mutableStateOf<String?>(null)}
     var onboardingBusy by remember{mutableStateOf(false)}
+    LaunchedEffect(book,route){if(route in setOf("group","groupSettings","groupPeople","tripSummary")&&book?.groups?.any{it.id==groupId&&it.deleted}==true){groupId=null;tab="Groups";route="main"}}
     fun finishOnboarding(){onboardingPreferences.edit().putBoolean("complete",true).apply();onboarding=false}
     LaunchedEffect(book){val loaded=book;if(loaded!=null&&(loaded.people.size>1||loaded.groups.isNotEmpty()||loaded.people.firstOrNull{it.id=="self"}?.name!="You"))finishOnboarding()}
     LaunchedEffect(cloud.pendingInvite,route){if(cloud.pendingInvite!=null&&route !in setOf("expenseEdit","groupEdit","friendEdit","settlementEdit","invitation")){finishOnboarding();returnRoute="main";groupId=null;route="invitation"}}
@@ -121,14 +127,16 @@ import java.time.LocalDate
             "addFriends"->AddFriendsScreen(b,vm,onClose={route=returnRoute},onAccount={edit("shared","addFriends")})
             "addMembers"->AddFriendsScreen(b,vm,group=b.groups.find{it.id==groupId},onClose={route=returnRoute},onAccount={edit("shared","addMembers")})
             "shared"->SharedAccountScreen(b,vm,groupId){route=if(returnRoute=="group"&&vm.book.value?.groups?.none{it.id==groupId}==true)"main" else returnRoute}
-            "groupSettings"->{ val selected=b.groups.find{it.id==groupId}; if(selected!=null)GroupSettingsScreen(b,selected,vm,onEdit={edit("groupEdit","groupSettings")},onMembers={edit("shared","groupSettings")},onBack={route=if(vm.book.value?.groups?.any{it.id==groupId}==true)groupSettingsReturn else "main"}) else LaunchedEffect(Unit){route="main"} }
-            "settings"->SettingsScreen(theme,onTheme,onCsv={exportCsv.launch("kitna-expenses-${LocalDate.now()}.csv")},onBackup={exportBackup.launch("kitna-backup-${LocalDate.now()}.zip")},onRestore={restore()},onTrash={route="trash"},onClear={erase=true},onBack={route="main"},onNotifications={route="notifications"})
+            "groupSettings"->{ val selected=b.groups.find{it.id==groupId&&!it.deleted}; if(selected!=null)GroupSettingsScreen(b,selected,vm,onEdit={edit("groupEdit","groupSettings")},onMembers={edit("shared","groupSettings")},onDeleted={groupId=null;tab="Groups";route="main";scope.launch{snackbar.showSnackbar("Group deleted · restore it in Recently deleted")}},onBack={route=if(vm.book.value?.groups?.any{it.id==groupId&&!it.deleted}==true)groupSettingsReturn else "main"}) else LaunchedEffect(Unit){route="main"} }
+            "settings"->SettingsScreen(theme,onTheme,onCsv={exportCsv.launch("kitna-expenses-${LocalDate.now()}.csv")},onBackup={exportBackup.launch("kitna-backup-${LocalDate.now()}.zip")},onRestore={restore()},onTrash={route="trash"},onClear={erase=true},onBack={route="main"},onNotifications={route="notifications"},onUpdates={route="updates"},onReportBug=onReportBug,bugReportSettings=bugReportSettings)
+            "updates"->AppUpdatesScreen(appUpdates){route="settings"}
+            "groupPeople"->{val selected=b.groups.find{it.id==groupId};if(selected!=null)GroupPeopleScreen(b,selected,vm,onAdd={edit("addMembers","groupPeople")},onBack={route="group"})else LaunchedEffect(Unit){route="main"}}
             "notifications"->NotificationSettingsScreen { route="settings" }
             "about"->AboutScreen(onBack={route=returnRoute})
             "help"->HelpScreen(onBack={route=returnRoute},syncStatus=if(cloud.session==null)"Local records" else "Google account connected · ${b.pendingChanges.size} pending changes",onShowOnboarding={onboarding=true})
             "expenseEdit"->ExpenseEditor(b,b.expenses.find{it.id==expenseId},groupId,vm,duplicate=duplicateExpense,onSaved={id->scope.launch{vm.book.value?.let{saved->snackbar.showSnackbar(expenseSavedMessage(saved,id,vm.cloud.state.value))}}}){route=returnRoute}
             "groupEdit"->GroupEditor(b,b.groups.find{it.id==groupId},vm,onCreated={id,share->groupId=id;tab="Groups";route="group";query="";filter=ExpenseFilter();createdGroupOptions=true}){route=if(returnRoute=="group"&&vm.book.value?.groups?.none{it.id==groupId}!=false)"main" else returnRoute}
-            "friendEdit"->PersonEditor(b,b.people.find{it.id==personId},vm){route=if(returnRoute=="friend"&&vm.book.value?.people?.none{it.id==personId}!=false)"main" else returnRoute}
+            "friendEdit"->PersonEditor(b,b.people.find{it.id==personId},vm,onRemoved={personId=null;groupId=null;tab="Friends";route="main";scope.launch{snackbar.showSnackbar("Removed from friends · history kept")}},onRestored={tab="Friends";route="main"}){route=if(returnRoute=="friend"&&vm.book.value?.people?.none{it.id==personId}!=false)"main" else returnRoute}
             "settlementEdit"->{
                 val pair=if(returnRoute=="friend")b.groups.find{it.id==groupId}?.let{Accounting.transfers(b,it.id)}?.firstOrNull{(it.from=="self"&&it.to==personId)||(it.to=="self"&&it.from==personId)}else null
                 SettlementEditor(b,b.settlements.find{it.id==settlementId},groupId,pair?.from?:if(returnRoute=="friend")"self" else null,pair?.to?:if(returnRoute=="friend")personId else null,vm,onDeleted={originals->offerUndo("Repayment deleted"){vm.undoSettlementDeletion(originals)}}){route=returnRoute}
@@ -159,20 +167,27 @@ import java.time.LocalDate
                         else{if(main||route=="nonGroup")groupId=null;expenseId=null;edit("expenseEdit")}
                     }},containerColor=MaterialTheme.colorScheme.primary,contentColor=MaterialTheme.colorScheme.onPrimary,icon={Glyph("add",color=MaterialTheme.colorScheme.onPrimary)},text={Text("Add expense")})
                 }){padding->
-                    val filtered=b.expenses.filter{e->!e.deleted&&(route!="group"||e.groupId==groupId)&&(route!="friend"||personId in (e.payers.keys+e.shares.keys))&&filter.matches(b,e,query)}.sortedByDescending{it.date}
-                    LazyColumn(Modifier.fillMaxSize().padding(padding),contentPadding=PaddingValues(bottom=100.dp)){
+                    val filtered=b.activeExpenses().filter{e->(route!="group"||e.groupId==groupId)&&(route!="friend"||personId in (e.payers.keys+e.shares.keys))&&filter.matches(b,e,query)}.sortedByDescending{it.date}
+                    listStateHolder.SaveableStateProvider(if(main)"tab:$tab" else "$route:${groupId.orEmpty()}:${personId.orEmpty()}") {
+                    LazyColumn(Modifier.fillMaxSize().padding(padding),state=rememberLazyListState(),contentPadding=PaddingValues(bottom=100.dp)){
                         when{
                             main&&search&&query.isNotBlank()->searchContent(b,query,onExpense=::detail,onGroup={groupId=it;route="group";query="";filter=ExpenseFilter()},onPerson={personId=it;groupId=null;route="friend";query="";filter=ExpenseFilter()},onPayment={settlementId=it.id;groupId=it.groupId;edit("settlementEdit")})
                             route=="reports"->reportsContent(b,filtered,filter,groupId,onGroup={groupId=it},onFilters={filters=true})
                             route=="trash"->{
-                                item{Text("Restore deleted expenses and repayments here.",Modifier.padding(20.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)}
-                                if(b.expenses.none{it.deleted}&&b.settlements.none{it.deleted})item{EmptyState("Nothing in the bin","Your deleted records will appear here.")}
-                                items(b.expenses.filter{it.deleted},key={"expense:${it.id}"}){e->ListItem(headlineContent={Text(e.description)},supportingContent={Text("${b.groupName(e.groupId)} · ${money(e.amount)}")},trailingContent={TextButton({scope.launch{notify(vm.restoreExpense(e.id),"Expense restored")}}){Text("Restore")}})}
-                                items(b.settlements.filter{it.deleted},key={"settlement:${it.id}"}){s->ListItem(headlineContent={Text("${b.personName(s.from)} paid ${b.personName(s.to)}")},supportingContent={Text(money(s.amount))},trailingContent={TextButton({scope.launch{notify(vm.saveSettlement(s.copy(deleted=false)),"Repayment restored")}}){Text("Restore")}})}
+                                item{Text("Restore deleted groups, expenses and repayments here. Restoring a group brings back all of its history and balances.",Modifier.padding(20.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)}
+                                if(b.groups.none{it.deleted}&&b.expenses.none{it.deleted}&&b.settlements.none{it.deleted})item{EmptyState("Nothing in the bin","Your deleted records will appear here.")}
+                                if(b.groups.any{it.deleted})item{SectionLabel("Deleted groups")}
+                                items(b.groups.filter{it.deleted},key={"deleted-group:${it.id}"}){g->
+                                    val link=b.sharedGroups.find{it.groupId==g.id}
+                                    val canRestore=link==null||(!link.revoked&&cloud.session!=null&&link.accountId==cloud.session?.id&&link.snapshot?.group?.ownerId==cloud.session?.id)
+                                    ListItem(leadingContent={GroupAvatar(g)},headlineContent={Text(g.name)},supportingContent={Text(if(canRestore)"Expenses, repayments and members kept" else "Only the group owner can restore this group")},trailingContent={TextButton({scope.launch{notify(vm.restoreGroup(g.id),"Group restored")}},enabled=canRestore&&!saving&&!cloud.busy){Text("Restore group")}})
+                                }
+                                items(b.expenses.filter{it.deleted&&b.groups.none{g->g.id==it.groupId&&g.deleted}},key={"expense:${it.id}"}){e->ListItem(headlineContent={Text(e.description)},supportingContent={Text("${b.groupName(e.groupId)} · ${money(e.amount)}")},trailingContent={TextButton({scope.launch{notify(vm.restoreExpense(e.id),"Expense restored")}}){Text("Restore")}})}
+                                items(b.settlements.filter{it.deleted&&b.groups.none{g->g.id==it.groupId&&g.deleted}},key={"settlement:${it.id}"}){s->ListItem(headlineContent={Text("${b.personName(s.from)} paid ${b.personName(s.to)}")},supportingContent={Text(money(s.amount))},trailingContent={TextButton({scope.launch{notify(vm.saveSettlement(s.copy(deleted=false)),"Repayment restored")}}){Text("Restore")}})}
                             }
                             route=="nonGroup"->{
                                 item{Text("Bills with friends and personal expenses",Modifier.padding(20.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)}
-                                val ledgers=b.groups.filter{it.isNonGroup&&b.expenses.any{e->e.groupId==it.id&&!e.deleted}}
+                                val ledgers=b.activeGroups().filter{it.isNonGroup&&b.expenses.any{e->e.groupId==it.id&&!e.deleted}}
                                 if(ledgers.isEmpty())item{EmptyState("Split a bill with friends","Choose friends when adding an expense. A group is optional.")}
                                 ledgers.forEach{ledger->
                                     item(key="ledger:${ledger.id}"){ListItem(headlineContent={Text(if(ledger.members.size==1)"Personal expenses" else ledger.members.filter{it!="self"}.joinToString{b.personName(it)})},supportingContent={Text("No group")},trailingContent={if(ledger.members.size>1)ActionIcon("share","Share expenses"){groupId=ledger.id;edit("shared","nonGroup")}})}
@@ -181,16 +196,16 @@ import java.time.LocalDate
                             }
                             route=="group"||route=="friend"->{
                                 item{
-                                    val relevant=if(route=="group")listOfNotNull(group)else b.groups.filter{personId in it.members}
+                                    val relevant=if(route=="group")listOfNotNull(group)else b.activeGroups().filter{personId in it.members}
                                     val hasDebts=relevant.any{g->Accounting.transfers(b,g.id).any{t->(t.from=="self"||t.to=="self")&&(route=="group"||t.from==personId||t.to==personId)}}
                                     DetailSummary(
-                                        if(route=="group")group?.members?.joinToString{b.personName(it)}.orEmpty()else "Across groups and direct expenses",
+                                        if(route=="group")group?.let(b::activeMemberIds)?.joinToString{b.personName(it)}.orEmpty()else "Across groups and direct expenses",
                                         if(route=="group"&&group!=null)Accounting.balances(b,group.id)["self"]?:0 else balances[personId]?:0,
                                         onSettle={
                                             settlementId=null
                                             if(route=="friend")groupId="friend:$personId"
                                             edit("settlementEdit")
-                                        },onBalances={balanceSheet=true},archived=route=="group"&&group?.archived==true,hasDebts=hasDebts,appearance=if(route=="group")group else null,onSummary=if(route=="group")({route="tripSummary"})else null,onBudget=if(route=="group")({edit("groupEdit")})else null,onMembers=if(route=="group")({groupSettingsReturn="group";edit("groupSettings")})else null
+                                        },onBalances={balanceSheet=true},archived=route=="group"&&group?.archived==true,hasDebts=hasDebts,appearance=if(route=="group")group else null,onSummary=if(route=="group")({route="tripSummary"})else null,onBudget=if(route=="group")({edit("groupEdit")})else null,onMembers=if(route=="group")({route="groupPeople"})else null
                                     )
                                     if(route=="group"&&group!=null){
                                         if(group.budget!=null)TripBudgetCard(b,group){edit("groupEdit")}
@@ -200,7 +215,7 @@ import java.time.LocalDate
                                     FilterBar(filtered.size,filter.active){filters=true}
                                 }
                                 expenseRows(b,filtered,::detail,cloudState=cloud,onRetry={vm.cloud.requestSync()},onReview={groupId=it.groupId;edit("shared")})
-                                val payments=b.settlements.filter{!it.deleted&&(route!="group"||it.groupId==groupId)&&(route!="friend"||it.from==personId||it.to==personId)}.sortedByDescending{it.date}
+                                val payments=b.activeSettlements().filter{(route!="group"||it.groupId==groupId)&&(route!="friend"||it.from==personId||it.to==personId)}.sortedByDescending{it.date}
                                 if(payments.isNotEmpty())item{SectionLabel("Repayments")}
                                 items(payments,key={"payment:${it.id}"}){s->ListItem(modifier=Modifier.clickable{settlementId=s.id;edit("settlementEdit")},headlineContent={Text("${b.personName(s.from)} paid ${b.personName(s.to)}")},supportingContent={Text((if(route=="friend")b.groups.find{it.id==s.groupId}?.let{if(it.isNonGroup)"No group · " else "${it.name} · "}.orEmpty()else "")+"${s.date} · ${s.method}"+if(s.reference.startsWith("Allocated portion of one payment."))" · Payment portion" else "")},trailingContent={Text(money(s.amount),color=Owed)},leadingContent={Glyph("check",color=Owed)})}
                             }
@@ -208,9 +223,9 @@ import java.time.LocalDate
                                 item(key="friend-invitations"){InvitationsBanner(cloud){edit("invitations")}}
                                 item(key="friend-connection-review"){FriendConnectionBanner(cloud){personId=null;edit("addFriends")}}
                                 item{OverallSummary(balances);Row{TextButton({personId=null;edit("addFriends")},Modifier.padding(horizontal=16.dp).heightIn(min=48.dp)){Glyph("add",color=MaterialTheme.colorScheme.primary);Spacer(Modifier.width(8.dp));Text("Add friends")};TextButton({groupId=null;route="nonGroup"},Modifier.heightIn(min=48.dp)){Text("Non-group expenses")}}}
-                                val people=b.people.filter{it.id!="self"&&it.name.contains(query,true)}.sortedBy{it.name.lowercase()}
+                                val people=b.visibleFriends().filter{it.name.contains(query,true)}.sortedBy{it.name.lowercase()}
                                 if(people.isEmpty())item{EmptyState("Keep money simple","Add a friend to track what you owe each other.","Add friends"){personId=null;edit("addFriends")}}
-                                items(people,key={it.id}){p->val net=balances[p.id]?:0;val pending=cloud.friendInvitations.any{!it.incoming&&it.status=="pending"&&it.email.isNotEmpty()&&it.email.equals(p.email,true)};ListItem(modifier=Modifier.clickable{personId=p.id;groupId=null;route="friend";query="";filter=ExpenseFilter()},leadingContent={Avatar(p.name)},headlineContent={Text(p.name,fontWeight=FontWeight.Medium)},supportingContent={Text((if(net<0)"You owe ${p.name} ${money(-net)}" else if(net>0)"${p.name} owes you ${money(net)}" else "Settled up")+if(pending)" · Invited" else "",style=MaterialTheme.typography.bodyMedium)},trailingContent={Glyph("chevron")});HorizontalDivider(Modifier.padding(start=80.dp),thickness=0.5.dp)}
+                                items(people,key={it.id}){p->val net=balances[p.id]?:0;val pending=cloud.friendInvitations.any{!it.incoming&&it.status=="pending"&&it.email.isNotEmpty()&&it.email.equals(p.email,true)};ListItem(modifier=Modifier.clickable{personId=p.id;groupId=null;route="friend";query="";filter=ExpenseFilter()},leadingContent={Avatar(p.name)},headlineContent={Text(p.name,fontWeight=FontWeight.Medium)},supportingContent={Text((if(net<0)"You owe ${p.name} ${money(-net)}" else if(net>0)"${p.name} owes you ${money(net)}" else if(FriendSettlements.basis(b,p.id).any{it.owedToSelf!=0L})"Net zero · group balances remain" else "Settled up")+if(pending)" · Invited" else "",style=MaterialTheme.typography.bodyMedium)},trailingContent={Glyph("chevron")});HorizontalDivider(Modifier.padding(start=80.dp),thickness=0.5.dp)}
                             }
                             tab=="Groups"->{
                                 item(key="group-invitations"){InvitationsBanner(cloud){edit("invitations")}}
@@ -235,6 +250,7 @@ import java.time.LocalDate
                             }
                         }
                     }
+                    }
                 }
             }
         }
@@ -257,9 +273,11 @@ import java.time.LocalDate
         })
     }
     if(createdGroupOptions&&b!=null)ModalBottomSheet(onDismissRequest={createdGroupOptions=false}){Column(Modifier.fillMaxWidth().padding(24.dp).navigationBarsPadding(),verticalArrangement=Arrangement.spacedBy(12.dp)){Text("${b.groupName(groupId.orEmpty())} is ready",style=MaterialTheme.typography.titleLarge);Button({createdGroupOptions=false;edit("addMembers","group")},Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Add friends")};OutlinedButton({createdGroupOptions=false;edit("shared","group")},Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Share invite link")};TextButton({createdGroupOptions=false},Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Skip for now")}}}
-    if(balanceSheet&&b!=null)BalancesSheet(b,if(route=="group")b.groups.filter{it.id==groupId}else b.groups.filter{personId in it.members},onDismiss={balanceSheet=false},onSettle={group->balanceSheet=false;groupId=group.id;settlementId=null;edit("settlementEdit")})
+    if(balanceSheet&&b!=null)BalancesSheet(b,if(route=="group")b.activeGroups().filter{it.id==groupId}else b.activeGroups().filter{personId in it.members},onDismiss={balanceSheet=false},onSettle={group->balanceSheet=false;groupId=group.id;settlementId=null;edit("settlementEdit")})
     if(logout)AlertDialog(onDismissRequest={logout=false},title={Text("Log out of Kitna?")},text={Text("Sync or discard pending changes first. Shared groups will be available when you sign in again; your local groups remain on this phone.")},confirmButton={TextButton({logout=false;scope.launch{vm.cloud.signOut().onSuccess{clearNavigation();snackbar.showSnackbar("Logged out")}.onFailure{snackbar.showSnackbar(it.message?:"Could not log out")}}}){Text("Log out")}},dismissButton={TextButton({logout=false}){Text("Cancel")}})
     if(restoreUri!=null)AlertDialog(onDismissRequest={restoreUri=null},title={Text("Replace your local records?")},text={Text("This replaces your local book with the selected ZIP or JSON backup. Shared groups on the server stay unchanged. Sign out before restoring, and save a complete backup first if you need to keep current records and photos.")},confirmButton={TextButton({val selected=Uri.parse(restoreUri!!);restoreUri=null;scope.launch{vm.fileTransfer{require(cloud.session==null){"Sign out in Shared groups before restoring. Backups restore local records; they do not replace live server groups."};restoreSelectedBackup(context,vm.store,selected)}.onSuccess{clearNavigation();snackbar.showSnackbar("Backup restored")}.onFailure{reportFailure(it,"Restore failed")}}}){Text("Restore backup")}},dismissButton={TextButton({restoreUri=null}){Text("Cancel")}})
     if(erase)AlertDialog(onDismissRequest={erase=false},title={Text("Erase all local data?")},text={Text("All people, groups, expenses, repayments, comments, history and receipt photos will be removed. This cannot be undone without a backup.")},confirmButton={TextButton({erase=false;scope.launch{vm.resetBook().onSuccess{clearNavigation();snackbar.showSnackbar("Local records erased")}.onFailure{snackbar.showSnackbar(it.message?:"Could not erase records")}}}){Text("Erase everything",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton({erase=false}){Text("Cancel")}})
     if(fileTransferBusy)AlertDialog(onDismissRequest={},properties=DialogProperties(dismissOnBackPress=false,dismissOnClickOutside=false),title={Text("Working on your backup")},text={Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){CircularProgressIndicator(Modifier.size(28.dp));Text("Please wait while your records and files are copied.")}},confirmButton={})
+    val permissionPrompt=AppPermissionsHost(ready=b!=null&&!onboarding&&!fileTransferBusy&&route=="main",sharedActivityNeeded=cloud.session!=null&&b?.sharedGroups?.isNotEmpty()==true)
+    if(!onboarding&&!permissionPrompt&&route=="main")AppUpdatePrompt(appUpdates){route="updates"}
 }

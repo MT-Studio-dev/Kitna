@@ -1,5 +1,21 @@
 # Deploying Kitna shared groups
 
+## v0.8.1 group deletion (deployed 3 December 2026 IST)
+
+The authenticated Supabase CLI applied only [`20261202183301_group_deletion.sql`](../supabase/migrations/20261202183301_group_deletion.sql) to the Kitna project in an atomic SQL transaction. This was a targeted `db query --file` deployment, not a broad migration push. The optional protocol 4 member-management migration below remains unapplied. Public status still reports protocol 3 and now includes `groupDeletionReady:true`.
+
+`kitna_set_group_deleted(command_id, group_id, expected_version, expected_revision, deleted)` is authenticated and owner-authorized. It locks the group and checks both settings version and financial revision before deleting or restoring. A concurrent expense therefore requires the owner to sync and review again. Deletion retains all records and membership, revokes pending invitations and rejects old-client writes/resurrection. Restoration uses the same retained history. The superseded version-only RPC overload is removed.
+
+Pre/post checks returned identical counts: 9 groups, 23 participants, 42 records, 16 revisions, 3 receipt-metadata records and 89 activity entries. The financial-row fingerprint also matches. Public HTTP capability, denied anonymous deletion/read access, private trigger permissions, authenticated RPC access and the absence of the old overload passed verification. Security Advisor returned 0 errors and 23 warnings: the previous 22 plus authenticated execution of the intentional, authorization-checked deletion RPC. Existing authentication settings were unchanged. [Deployment evidence](../releases/cloud-deployment-v0.8.1.json)
+
+All 66 local PostgreSQL tests pass, including six deletion tests for authorization, retained history, stale financial revisions, invitation revocation and safe migration reapplication. No existing production group was deleted for testing. Actual two-account/two-device deletion and restoration remains unverified. When deploying optional protocol 4 later, reapply the deletion migration afterward so its static public capability document retains both sets of flags; reapplication does not reset records.
+
+## v0.7.5 member management (protocol 4)
+
+[`202612020001_member_management.sql`](../supabase/migrations/202612020001_member_management.sql) is an additive migration after protocol 3. It adds viewer-authorized member details and supports sharing a group with former members while retaining their expense and repayment history. The server rejects adding removed members to new expense roles. Existing repayment and targeted invitation rules remain in use.
+
+Apply the migration only to the intended project after deployment approval. Verify that `kitna_status()` reports `schemaVersion: 4`, `memberDetailsReady: true` and `inactiveParticipantsReady: true`. Use the [local database suite](../supabase/tests) before deployment, then check owner, ordinary member and removed-account access on the target project. The app continues to use protocol 3 for existing group removal and targeted invitations. On protocol 3, shared member details show the cached membership status and suppress private addresses. Sharing a local group with former members requires protocol 4 to preserve their status.
+
 ## v0.7 protocol 3 upgrade (deployed 28 November 2026)
 
 Following the user's explicit approval, `supabase/migrations/202611250001_simplified_collaboration.sql` was applied to project `hoevqcscyvjgwrqxfevc` through the authenticated Dashboard SQL Editor on 28 November 2026. The approved file SHA-256 is `E97447C3C347A0A6543FD0FF9041E4FC2229068E867043C1C9C8BF691CC4547E`. Its transaction completed successfully, and all 11 checks in `supabase/verify_collaboration.sql` returned true. Existing counts were unchanged: 5 groups, 12 participants, 26 records, 8 expense revisions and 2 receipt-metadata records. No database reset was performed.

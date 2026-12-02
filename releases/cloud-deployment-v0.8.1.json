@@ -1,0 +1,77 @@
+{
+  "verifiedAtUtc": "2026-12-02T18:55:53.089293+00:00",
+  "project": "Kitna",
+  "projectRef": "hoevqcscyvjgwrqxfevc",
+  "migration": "20261202183301_group_deletion.sql",
+  "deploymentMethod": "Authenticated Supabase CLI db query --file, atomic SQL transaction; not a broad db push",
+  "optionalMemberManagementMigrationApplied": false,
+  "before": {
+    "activity": 89,
+    "financialFingerprint": "c80e5fa95b534a98dce2400af4cf18ee",
+    "groups": 9,
+    "participants": 23,
+    "receipts": 3,
+    "records": 42,
+    "revisions": 16,
+    "rpcExists": false
+  },
+  "after": {
+    "activity": 89,
+    "financialFingerprint": "c80e5fa95b534a98dce2400af4cf18ee",
+    "groups": 9,
+    "participants": 23,
+    "receipts": 3,
+    "records": 42,
+    "revisions": 16,
+    "rpcExists": true
+  },
+  "existingFinancialRowsUnchanged": true,
+  "permissions": {
+    "anonymousDeletionDenied": true,
+    "authenticatedDeletionAllowed": true,
+    "oldDeletionOverloadAbsent": true,
+    "publicStatusUsesInvokerRights": true,
+    "settingsGuardPrivate": true,
+    "writeGuardPrivate": true
+  },
+  "publicApi": {
+    "protocol_http": 200,
+    "ready": true,
+    "schema_version": 3,
+    "receipt_bucket": "kitna-receipts",
+    "group_deletion_ready": true,
+    "anonymous_group_deletion_denied": true,
+    "google_enabled": true,
+    "anonymous_group_rpc_denied": true,
+    "anonymous_group_table_denied": true,
+    "google_oauth_redirect": true
+  },
+  "securityAdvisors": {
+    "before": {
+      "ERROR": 0,
+      "WARN": 22,
+      "INFO": 0
+    },
+    "after": {
+      "ERROR": 0,
+      "WARN": 23,
+      "INFO": 0
+    },
+    "newIntentionalRpc": "kitna_set_group_deleted",
+    "existingAuthConfigurationUnchanged": true
+  },
+  "verificationLimits": [
+    "No existing production group was deleted or restored for testing.",
+    "Owner/member/stale-write/invitation/history preservation behavior verified with local PostgreSQL tests and Android fake-service tests.",
+    "An actual two-account/two-device delete/restore round trip is not claimed."
+  ],
+  "migrationSha256": "c073032557c703de96d6f7417c054c4481923449514202d3df565e68e95d5374",
+  "localPostgresTests": {
+    "total": 66,
+    "passed": 66,
+    "failed": 0,
+    "deletionCases": 6,
+    "log": "supabase-v081-final.log"
+  },
+  "deletionChecksSettingsVersionAndFinancialRevision": true
+}

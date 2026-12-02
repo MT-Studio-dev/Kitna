@@ -21,7 +21,7 @@ internal fun LazyListScope.searchContent(
 ) {
     val expenses = book.expenses.filter { !it.deleted && BookSearch.expense(book, it, query) }.sortedByDescending { it.date }
     val payments = book.settlements.filter { !it.deleted && BookSearch.settlement(book, it, query) }.sortedByDescending { it.date }
-    val groups = book.groups.filter { !it.isNonGroup && BookSearch.group(book, it, query) }
+    val groups = book.groups.filter { !it.deleted && !it.isNonGroup && BookSearch.group(book, it, query) }
     val friends = book.people.filter { it.id != "self" && BookSearch.person(book, it, query) }
     val events = book.activity.filter { BookSearch.activity(book, it, query) }.asReversed()
     val count = expenses.size + payments.size + groups.size + friends.size + events.size
@@ -51,7 +51,7 @@ internal fun LazyListScope.searchContent(
         items(groups, key = { "search:group:${it.id}" }) { group ->
             ListItem(modifier = Modifier.clickable { onGroup(group.id) },
                 leadingContent = { GroupAvatar(group) }, headlineContent = { Text(group.name) },
-                supportingContent = { Text(if (group.archived) "Archived group" else "${group.members.size} people") },
+                supportingContent = { Text(if (group.archived) "Archived group" else "${book.activeMemberIds(group).size} people") },
                 trailingContent = { Glyph("chevron") })
         }
     }
@@ -59,7 +59,7 @@ internal fun LazyListScope.searchContent(
         item { SectionLabel("Friends · ${friends.size}") }
         items(friends, key = { "search:person:${it.id}" }) { person ->
             ListItem(modifier = Modifier.clickable { onPerson(person.id) },
-                leadingContent = { Avatar(person.name) }, headlineContent = { Text(person.name) },
+                leadingContent = { Avatar(person.name) }, headlineContent = { Text(person.name) }, supportingContent = { if (person.hiddenFromFriends) Text("Removed from friends · history kept") },
                 trailingContent = { Glyph("chevron") })
         }
     }

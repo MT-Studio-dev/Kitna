@@ -36,6 +36,9 @@ class KitnaRuntime private constructor(context: Context) {
 class KitnaApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        DiagnosticLog.initialize(this)
+        DiagnosticLog.installCrashHandler()
+        DiagnosticLog.event("app_started")
         NotificationBackgroundSync.handler = { context -> KitnaRuntime.get(context).syncInBackground() }
     }
 }

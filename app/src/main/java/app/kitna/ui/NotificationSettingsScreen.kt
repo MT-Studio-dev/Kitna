@@ -37,10 +37,7 @@ import app.kitna.data.NotificationCategory
         channelBlocked = notifications.channelBlocked()
         categories = notifications.categories()
     }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        notifications.refreshSchedule()
-        refresh()
-    }
+    val requestPermission = rememberNotificationPermissionRequest(refresh)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, notifications) {
         val observer = LifecycleEventObserver { _, event ->
@@ -62,15 +59,14 @@ import app.kitna.data.NotificationCategory
                 AlertSwitch("Shared group activity", "Get alerts from your shared groups when signed in.", enabled) { value ->
                     notifications.setEnabled(value)
                     refresh()
-                    if (value && Build.VERSION.SDK_INT >= 33 &&
-                        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                    ) launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    if (value && (!allowed || channelBlocked)) requestPermission()
                 }
                 if (enabled && (!allowed || channelBlocked)) Text(
                     "Allow Kitna notifications in Android settings to receive these alerts.",
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium
                 )
+                if (enabled && (!allowed || channelBlocked)) OutlinedButton(requestPermission, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Allow notifications") }
             }
             MangaPanel {
                 Text("Alert types", style = MaterialTheme.typography.titleMedium)

@@ -46,6 +46,7 @@ object Accounting {
     }
     fun validate(expense: Expense, group: Group) {
         require(expense.groupId == group.id) { "Expense group is invalid." }
+        require(!group.deleted) { "Restore this deleted group before changing expenses." }
         require(!group.archived) { "Restore this archived group before changing expenses." }
         require(expense.description.isNotBlank() && expense.description.length <= 500) { "Enter a description up to 500 characters." }
         require(expense.amount in 1..MAX_AMOUNT) { "Enter a positive amount up to ₹1,000,000,000." }
@@ -111,7 +112,7 @@ object Accounting {
     /** Positive means that friend owes personId, negative means personId owes friend. */
     fun friendBalances(book: Book, personId: String = "self"): Map<String, Long> {
         val balances = book.people.filter { it.id != personId }.associate { it.id to 0L }.toMutableMap()
-        book.groups.forEach { group -> transfers(book, group.id).forEach { t ->
+        book.groups.filterNot { it.deleted }.forEach { group -> transfers(book, group.id).forEach { t ->
             if (t.to == personId) balances[t.from] = Math.addExact(balances[t.from] ?: 0L, t.amount)
             if (t.from == personId) balances[t.to] = Math.subtractExact(balances[t.to] ?: 0L, t.amount)
         } }

@@ -55,3 +55,22 @@ After building, inspect the APK's certificate using the Android SDK tool and com
 ```
 
 This fingerprint is public verification metadata, not a private key. Never solve a certificate mismatch by uninstalling an app that holds the only copy of your records.
+
+## Publishing releases for the in-app updater
+
+Version 0.8.0 adds **Account → Settings → Check for updates** and automatic availability checks when the app starts. An app with this feature must be installed once using the existing APK update procedure. Later compatible releases can be downloaded and opened in Android's installer from Kitna.
+
+The public update source is [MT-Studio-dev/Kitna releases](https://github.com/MT-Studio-dev/Kitna/releases). Phones read the unauthenticated GitHub releases API; no GitHub credential is included in the APK. Keep the repository and release assets publicly readable. The updater reads paginated releases and chooses the highest eligible numeric version, rather than relying on GitHub's list order or `/releases/latest`.
+
+Prepare each release as follows:
+
+1. Increase `versionCode` beyond every shipped build. Set `versionName` to the new `major.minor.patch`, such as `0.8.1`, and use release tag `v0.8.1` or `0.8.1`. Suffixes such as `-rc1` are not supported by the updater's version parser; use GitHub's prerelease setting for release candidates.
+2. Build the release APK with application ID `app.kitna` and the existing update signing key. Verify its signing certificate against the fingerprint above. Changing either the package or signing identity prevents an update of the installed app.
+3. Name the downloadable asset exactly `Kitna-0.8.1.apk` for version `0.8.1`. Upload `Kitna-0.8.1.apk.sha256` alongside it. Its single line must contain the APK's SHA-256, two spaces, and the exact APK filename, followed by a newline. The updater accepts GitHub's `sha256:` asset digest or this matching sidecar file. A missing or invalid checksum prevents installation.
+4. Add the user-facing changes to the release body; Kitna displays that text under **What's new**. Upload and verify the complete APK and checksum before publishing the release with `draft=false`.
+5. For a candidate, enable GitHub's **Set as a pre-release** option. **Include preview releases** is enabled by default for Kitna's current `0.x` distribution and can be turned off in App updates. Stable-only users receive releases with `prerelease=false`. An empty eligible channel reports that no release is available; it does not claim that a failed check established the latest version.
+6. Check the published release without authentication, including its asset names, byte size, checksum and APK download. Test discovery from an older installed build and complete a real Android update over that installation, confirming that its records and receipts remain available.
+
+Successful automatic checks are cached for up to 24 hours; **Check for updates** performs an explicit check. Downloads show progress and are verified for their expected byte count, SHA-256, package name, version name, higher version code, and the installed app's signing certificate before opening the installer. A fully verified download is kept in the app's private update directory for a later installation attempt.
+
+Android controls installation approval. After the user taps **Install update**, Android may require **Allow from this source** for Kitna, then the user confirms the package update in Android's installer. Kitna requests this access only for the installation action and does not install an APK silently. This uses Android's [`canRequestPackageInstalls`](https://developer.android.com/reference/android/content/pm/PackageManager#canRequestPackageInstalls()) permission flow and a narrowly scoped FileProvider URI; it does not require broad phone storage access.

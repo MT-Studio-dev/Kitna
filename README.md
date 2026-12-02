@@ -4,6 +4,14 @@ Kitna is MT Studio's Android expense tracker. Keep local records without an acco
 
 **Download** [Kitna v0.7.4 release candidate APK](https://github.com/MT-Studio-dev/Kitna/releases/download/v0.7.4/Kitna-0.7.4.apk) · [Release notes and checksum](https://github.com/MT-Studio-dev/Kitna/releases/tag/v0.7.4)
 
+## Working candidate 0.8.1
+
+Settled friends can leave the Friends list without losing group or expense history. Group settings now includes **Delete group**, with retained history and **Settings → Recently deleted → Restore group**. Shared deletion uses the owner's authenticated service action. See [0.8.1 notes](docs/releases/v0.8.1.md) and the [Splitwise interaction audit and remaining changes](docs/SPLITWISE_INTERACTION_AUDIT.md).
+
+## Working candidate 0.8.0
+
+Adds a tappable group People list, email-first member additions with an explicit name-only option, first-open notification permission requests, in-app update checks/downloads and shake-to-report with reviewed screenshots and diagnostic logs. Existing records use the same database and update certificate. See [candidate notes](docs/releases/v0.8.0.md) and [update publishing](docs/UPDATES.md).
+
 ## Version 0.7.4
 
 - Fully settled groups are hidden on the Groups tab. Tap **Show settled groups** to view them and their history. New groups and groups with any open balance stay visible.

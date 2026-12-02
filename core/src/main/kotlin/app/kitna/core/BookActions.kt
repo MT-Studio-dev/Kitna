@@ -4,7 +4,7 @@ package app.kitna.core
 object BookActions {
     private fun name(value: String): String = value.trim().also { require(it.isNotEmpty() && it.length <= 100) { "Enter a name between 1 and 100 characters." } }
     private fun event(book: Book, group: String = "", message: String) = book.copy(activity = book.activity + Activity(groupId = group, message = message))
-    private fun activeGroup(book: Book, id: String) = book.groups.firstOrNull { it.id == id }?.also { require(!it.archived) { "Restore this archived group first." } } ?: throw IllegalArgumentException("Group no longer exists.")
+    private fun activeGroup(book: Book, id: String) = book.groups.firstOrNull { it.id == id }?.also { require(!it.deleted) { "Restore this deleted group first." }; require(!it.archived) { "Restore this archived group first." } } ?: throw IllegalArgumentException("Group no longer exists.")
 
     fun addPerson(book: Book, value: String): Book {
         return savePerson(book, Person(name = value))
@@ -26,10 +26,13 @@ object BookActions {
         }
         fun expense(value: Expense) = value.copy(payers = amounts(value.payers), shares = amounts(value.shares), splitWeights = amounts(value.splitWeights))
         fun <T> keys(values: Map<String, T>) = values.entries.associate { id(it.key) to it.value }
-        val person = canonical.copy(accountId = canonical.accountId.ifBlank { duplicate.accountId }, email = canonical.email.ifBlank { duplicate.email }, phone = canonical.phone.ifBlank { duplicate.phone })
+        val person = canonical.copy(accountId = canonical.accountId.ifBlank { duplicate.accountId }, email = canonical.email.ifBlank { duplicate.email }, phone = canonical.phone.ifBlank { duplicate.phone }, hiddenFromFriends = canonical.hiddenFromFriends && duplicate.hiddenFromFriends)
         return book.copy(
             people = book.people.filterNot { it.id == duplicateId }.map { if (it.id == canonicalId) person else it },
-            groups = book.groups.map { it.copy(members = it.members.map(::id).distinct()) },
+            groups = book.groups.map { group ->
+                val active = book.activeMemberIds(group).map(::id).toSet()
+                group.copy(members = group.members.map(::id).distinct(), inactiveMembers = group.inactiveMembers.map(::id).toSet() - active)
+            },
             expenses = book.expenses.map(::expense),
             settlements = book.settlements.map { it.copy(from = id(it.from), to = id(it.to)) },
             comments = book.comments.map { it.copy(authorId = id(it.authorId)) },
@@ -48,7 +51,7 @@ object BookActions {
         if (old != null) {
             val renamed = if (old.name == label) book else renamePerson(book, person.id, label)
             require(old.accountId.isEmpty() || person.accountId == old.accountId) { "An established account identity cannot be replaced." }
-            return renamed.copy(people = renamed.people.map { if (it.id == person.id) it.copy(email = email, phone = person.phone.trim(), accountId = person.accountId) else it })
+            return renamed.copy(people = renamed.people.map { if (it.id == person.id) it.copy(email = email, phone = person.phone.trim(), accountId = person.accountId, hiddenFromFriends = person.hiddenFromFriends) else it })
         }
         require(book.people.none { it.name.equals(label, true) }) { "A person with this name already exists." }
         return event(book.copy(people = book.people + person.copy(name = label, email = email)), message = "Added $label")
@@ -60,19 +63,30 @@ object BookActions {
         return event(book.copy(people = book.people.map { if (it.id == id) it.copy(name = label) else it },
             groups = book.groups.map { if (it.kind == "Direct" && id != "self" && id in it.members) it.copy(name = label) else it }), message = "Renamed ${old.name} to $label")
     }
+    fun friendRemovalProblem(book: Book, id: String): String? = when {
+        id == "self" -> "Your own profile cannot be removed from Friends."
+        book.people.none { it.id == id } -> "Friend no longer exists."
+        FriendSettlements.basis(book, id).any { it.owedToSelf != 0L } -> "Settle your balances with this friend in every group before removing them."
+        else -> null
+    }
     fun deletePerson(book: Book, id: String): Book {
-        require(id != "self") { "Your own profile cannot be deleted. Use Erase local data to start over." }
-        val person = book.people.firstOrNull { it.id == id } ?: throw IllegalArgumentException("Person no longer exists.")
-        val emptyDirect = book.groups.filter { g -> g.kind == "Direct" && id in g.members && book.expenses.none { it.groupId == g.id } && book.settlements.none { it.groupId == g.id } }.map { it.id }.toSet()
-        require(book.groups.none { id in it.members && it.id !in emptyDirect }) { "Remove this person from groups before deleting them. People used in expense history must be kept." }
-        require(book.comments.none { it.authorId == id }) { "This person's comments are part of your history." }
-        return event(book.copy(people = book.people.filterNot { it.id == id }, groups = book.groups.filterNot { it.id in emptyDirect }, activity = book.activity.filterNot { it.groupId in emptyDirect }), message = "Removed ${person.name}")
+        friendRemovalProblem(book, id)?.let { throw IllegalArgumentException(it) }
+        val person = book.people.first { it.id == id }
+        if (person.hiddenFromFriends) return book
+        return event(book.copy(people = book.people.map { if (it.id == id) it.copy(hiddenFromFriends = true) else it }), message = "Removed ${person.name} from Friends")
+    }
+    fun restorePerson(book: Book, id: String): Book {
+        val person = requireNotNull(book.people.find { it.id == id && id != "self" }) { "Choose a removed friend." }
+        if (!person.hiddenFromFriends) return book
+        return event(book.copy(people = book.people.map { if (it.id == id) it.copy(hiddenFromFriends = false) else it }), message = "Added ${person.name} back to Friends")
     }
     fun saveGroup(book: Book, group: Group): Book {
         val old = book.groups.firstOrNull { it.id == group.id }
         val clean = group.copy(name = name(group.name), members = group.members.distinct())
+        require(old?.deleted != true && !clean.deleted) { "Use the delete or restore group controls to change this group's status." }
         require(clean.members.isNotEmpty() && "self" in clean.members) { "Include yourself in this group." }
         require(clean.members.all { id -> book.people.any { it.id == id } }) { "A selected person no longer exists." }
+        require("self" !in clean.inactiveMembers && clean.members.containsAll(clean.inactiveMembers)) { "A group has invalid removed members." }
         require(clean.kind in setOf("Group", "Trip", "Home", "Couple", "Friends", "Other", "Direct", "Non-group")) { "Unknown group type." }
         require(clean.kind != "Direct" || clean.members.size == 2) { "A direct friendship must contain exactly two people." }
         GroupAppearance.validate(clean.icon, clean.color)
@@ -90,9 +104,37 @@ object BookActions {
         if (old == clean) return book
         return event(book.copy(groups = book.groups.filterNot { it.id == clean.id } + clean), clean.id, if (old == null) "Created ${clean.name}" else "Updated ${clean.name}")
     }
+
+    fun addLocalGroupMembers(book: Book, groupId: String, personIds: Set<String>): Book {
+        val group = localMembershipGroup(book, groupId)
+        return saveGroup(book, group.copy(members = (group.members + personIds.sorted()).distinct(), inactiveMembers = group.inactiveMembers - personIds))
+    }
+
+    fun removeLocalGroupMember(book: Book, groupId: String, personId: String): Book {
+        val group = localMembershipGroup(book, groupId)
+        require(personId != "self" && personId in group.members) { "Choose another group member." }
+        if (personId in group.inactiveMembers) return book
+        val person = requireNotNull(book.people.find { it.id == personId }) { "This person no longer exists." }
+        val groups = book.groups.map { if (it.id == groupId) group.copy(inactiveMembers = group.inactiveMembers + personId) else it }
+        return event(book.copy(groups = groups), groupId, "Removed ${person.name} from the group")
+    }
+
+    fun saveLocalGroupMemberEmail(book: Book, groupId: String, personId: String, email: String): Book {
+        val group = localMembershipGroup(book, groupId)
+        require(personId != "self" && personId in book.activeMemberIds(group)) { "Choose an active group member." }
+        val person = requireNotNull(book.people.find { it.id == personId }) { "This person no longer exists." }
+        require(person.accountId.isEmpty()) { "This friend's email belongs to their connected account." }
+        return savePerson(book, person.copy(email = email))
+    }
+
+    private fun localMembershipGroup(book: Book, groupId: String): Group {
+        val group = activeGroup(book, groupId)
+        require(!group.isNonGroup && book.sharedGroups.none { it.groupId == groupId }) { "Use the shared group settings to manage these members." }
+        return group
+    }
     fun directGroup(book: Book, personId: String): Pair<Book, String> {
         require(personId != "self" && book.people.any { it.id == personId }) { "Choose a friend." }
-        val found = book.groups.firstOrNull { it.kind == "Direct" && it.members.toSet() == setOf("self", personId) }
+        val found = book.groups.firstOrNull { !it.deleted && it.kind == "Direct" && it.members.toSet() == setOf("self", personId) }
         if (found != null) return (if (found.archived) saveGroup(book, found.copy(archived = false)) else book) to found.id
         val group = Group(name = book.people.first { it.id == personId }.name, members = listOf("self", personId), kind = "Direct")
         return saveGroup(book, group) to group.id
@@ -101,7 +143,7 @@ object BookActions {
         val members = (participantIds + "self").sorted()
         require(members.all { id -> book.people.any { it.id == id } }) { "A selected friend no longer exists." }
         if (members.size == 2) return directGroup(book, members.first { it != "self" })
-        val found = book.groups.firstOrNull { it.kind == "Non-group" && it.members.toSet() == members.toSet() }
+        val found = book.groups.firstOrNull { !it.deleted && it.kind == "Non-group" && it.members.toSet() == members.toSet() }
         if (found != null) return (if (found.archived) saveGroup(book, found.copy(archived = false)) else book) to found.id
         val ledger = Group(name = if (members.size == 1) "Personal expenses" else "Non-group expenses", members = members, kind = "Non-group", simplifyDebts = false)
         return saveGroup(book, ledger) to ledger.id
@@ -110,6 +152,7 @@ object BookActions {
     fun saveNonGroupExpense(book: Book, expense: Expense, participantIds: Set<String>): Book {
         val saved = book.expenses.firstOrNull { it.id == expense.id }
         if (saved != null) {
+            activeGroup(book, saved.groupId)
             val ledger = requireNotNull(book.groups.find { it.id == saved.groupId && it.isNonGroup }) { "This expense already belongs to a group." }
             val retry = expense.copy(groupId = ledger.id, description = expense.description.trim(), notes = expense.notes.trim())
             require((expense.groupId.isEmpty() || expense.groupId == ledger.id) && ledger.members.toSet() == participantIds + "self" && retry == saved) { "This expense is already saved. Open it from history to edit the latest version." }
@@ -120,20 +163,32 @@ object BookActions {
     }
     fun deleteGroup(book: Book, id: String): Book {
         val group = book.groups.firstOrNull { it.id == id } ?: throw IllegalArgumentException("Group no longer exists.")
-        require(book.expenses.none { it.groupId == id } && book.settlements.none { it.groupId == id }) { "Groups with history cannot be deleted. Archive a settled group instead." }
-        return event(book.copy(groups = book.groups.filterNot { it.id == id }, activity = book.activity.filterNot { it.groupId == id }), message = "Deleted empty group ${group.name}")
+        require(book.sharedGroups.none { it.groupId == id }) { "Delete this shared group through its server-backed group controls." }
+        if (group.deleted) return book
+        return event(book.copy(groups = book.groups.map { if (it.id == id) it.copy(deleted = true) else it }), id, "Deleted group ${group.name}")
+    }
+    fun restoreGroup(book: Book, id: String): Book {
+        val group = requireNotNull(book.groups.find { it.id == id }) { "Group no longer exists." }
+        require(book.sharedGroups.none { it.groupId == id }) { "Restore this shared group through its server-backed group controls." }
+        if (!group.deleted) return book
+        return event(book.copy(groups = book.groups.map { if (it.id == id) it.copy(deleted = false) else it }), id, "Restored group ${group.name}")
     }
     fun archive(book: Book, group: Group): Book {
         val current = book.groups.firstOrNull { it.id == group.id } ?: throw IllegalArgumentException("Group no longer exists.")
+        require(!current.deleted) { "Restore this deleted group first." }
         return saveGroup(book, current.copy(archived = !current.archived))
     }
     fun saveExpense(book: Book, expense: Expense): Book {
         val clean = expense.copy(description = expense.description.trim(), notes = expense.notes.trim())
-        Accounting.validate(clean, activeGroup(book, clean.groupId))
+        val group = activeGroup(book, clean.groupId)
+        Accounting.validate(clean, group)
         require(!clean.deleted) { "Use Restore to recover a deleted expense." }
         val old = book.expenses.firstOrNull { it.id == clean.id }
         require(old == null || old.groupId == clean.groupId) { "An expense cannot be moved between groups." }
         require(old?.deleted != true) { "Restore this expense before editing it." }
+        val inactive = book.inactiveMemberIds(group)
+        require((clean.payers.keys - old?.payers.orEmpty().keys).none { it in inactive } &&
+            (clean.shares.keys - old?.shares.orEmpty().keys).none { it in inactive }) { "Former group members cannot be added to an expense." }
         if (old == clean) return book
         return event(book.copy(expenses = book.expenses.filterNot { it.id == clean.id } + clean,
             revisions = if (old == null) book.revisions else book.revisions + ExpenseRevision(expense = old, reason = "Before edit")), clean.groupId, "${if (old == null) "Added" else "Updated"} ${clean.description}")
@@ -162,6 +217,7 @@ object BookActions {
     fun saveDirectSettlement(book: Book, settlement: Settlement, friendId: String): Book {
         val saved = book.settlements.firstOrNull { it.id == settlement.id }
         if (saved != null) {
+            activeGroup(book, saved.groupId)
             val ledger = requireNotNull(book.groups.find { it.id == saved.groupId && it.kind == "Direct" && friendId in it.members }) { "This repayment already belongs to another ledger." }
             require(settlement.copy(groupId = ledger.id, reference = settlement.reference.trim()) == saved) { "This repayment is already saved. Open it from history to edit the latest version." }
             return book
@@ -180,13 +236,13 @@ object BookActions {
     }
     fun saveComment(book: Book, comment: Comment): Book {
         val expense = book.expenses.firstOrNull { it.id == comment.expenseId } ?: throw IllegalArgumentException("Expense no longer exists.")
-        activeGroup(book, expense.groupId)
+        val group = activeGroup(book, expense.groupId)
         require(!expense.deleted) { "Restore this expense before adding comments." }
         require(comment.text.trim().length in 1..2000) { "Enter a comment between 1 and 2,000 characters." }
-        require(comment.authorId in book.groups.first { it.id == expense.groupId }.members) { "Choose a group member as the comment author." }
         val clean = comment.copy(text = comment.text.trim())
         val old = book.comments.firstOrNull { it.id == comment.id }
         require(old == null || old.expenseId == clean.expenseId) { "A comment cannot be moved between expenses." }
+        require(clean.authorId == old?.authorId || clean.authorId in book.activeMemberIds(group)) { "Choose an active group member as the comment author." }
         if (old == clean) return book
         return event(book.copy(comments = book.comments.filterNot { it.id == clean.id } + clean), expense.groupId, "${if (old == null) "Commented on" else "Updated comment on"} ${expense.description}")
     }

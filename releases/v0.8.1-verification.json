@@ -1,0 +1,58 @@
+{
+  "verifiedAtUtc": "2026-12-02T18:58:31.474161+00:00",
+  "apk": {
+    "file": "Kitna-0.8.1.apk",
+    "bytes": 9000535,
+    "sha256": "c0296d8b03e0b71bbb2fca45bfef805e03982801074613659eb33d5b45710cfa",
+    "package": "app.kitna",
+    "versionName": "0.8.1",
+    "versionCode": 14,
+    "debuggable": false,
+    "certificateSha256": "897263793402895ab3dd755435bb1545564f46a3ebe37247734896ee63e18895",
+    "sameCertificateAsBaseline": true,
+    "baseline": "v0.8.0-verification.json",
+    "apkSignatureVerified": true,
+    "zip16KBAlignmentVerified": true,
+    "native64BitLibraries": [
+      {
+        "library": "lib/arm64-v8a/libandroidx.graphics.path.so",
+        "loadAlignments": [
+          16384,
+          16384,
+          16384
+        ]
+      },
+      {
+        "library": "lib/x86_64/libandroidx.graphics.path.so",
+        "loadAlignments": [
+          16384,
+          16384,
+          16384
+        ]
+      }
+    ],
+    "distribution": "Direct APK update with the established certificate; not a Play signing migration."
+  },
+  "physicalDevice": {
+    "model": "Motorola edge 50 pro",
+    "before": {
+      "versionName": "0.8.0",
+      "versionCode": "13",
+      "firstInstallTime": "2026-12-02 13:50:53",
+      "lastUpdateTime": "2026-12-02 18:50:46"
+    },
+    "after": {
+      "versionName": "0.8.1",
+      "versionCode": "14",
+      "firstInstallTime": "2026-12-02 13:50:53",
+      "lastUpdateTime": "2026-12-03 00:28:32"
+    },
+    "inPlaceInstallSucceeded": true,
+    "originalInstallTimeRetained": true,
+    "activityLaunchSucceeded": true,
+    "uninstallOrDataClearUsed": false,
+    "recordCountInspectionPerformed": false,
+    "foregroundUiVisibleAfterLaunch": true,
+    "fatalRuntimeExceptionAfterLaunch": false
+  }
+}

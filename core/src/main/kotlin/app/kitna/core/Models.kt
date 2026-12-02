@@ -5,11 +5,12 @@ import java.time.LocalDate
 import java.util.UUID
 
 fun newId(): String = UUID.randomUUID().toString()
-@Serializable data class Person(val id: String = newId(), val name: String, val email: String = "", val phone: String = "", val accountId: String = "")
+@Serializable data class Person(val id: String = newId(), val name: String, val email: String = "", val phone: String = "", val accountId: String = "", val hiddenFromFriends: Boolean = false)
 @Serializable data class Group(
     val id: String = newId(), val name: String, val members: List<String>,
     val archived: Boolean = false, val kind: String = "Group", val simplifyDebts: Boolean = true,
-    val icon: String = "group", val color: String = "teal", val budget: Long? = null
+    val icon: String = "group", val color: String = "teal", val budget: Long? = null,
+    val inactiveMembers: Set<String> = emptySet(), val deleted: Boolean = false
 )
 @Serializable data class ReceiptPhoto(
     val id: String = newId(), val name: String, val mimeType: String = "image/jpeg",
@@ -41,3 +42,31 @@ data class Transfer(val from: String, val to: String, val amount: Long)
 
 /** Hidden ledgers retain the established accounting/backup format without creating visible groups. */
 val Group.isNonGroup: Boolean get() = kind == "Direct" || kind == "Non-group"
+
+/** Keep ledger identities available for old expenses and repayments. */
+fun Book.inactiveMemberIds(group: Group): Set<String> {
+    val link = sharedGroups.find { it.groupId == group.id }
+    val remoteInactive = link?.snapshot?.participants.orEmpty().filterNot { it.active }.map { it.id }.toSet()
+    return group.inactiveMembers + link?.people.orEmpty().filterValues { it in remoteInactive }.keys
+}
+
+fun Book.activeMemberIds(group: Group): List<String> = group.members - inactiveMemberIds(group)
+
+/** Removed friends keep their identities in records. New debt makes them visible again. */
+fun Book.isFriendVisible(id: String): Boolean {
+    val person = people.find { it.id == id && it.id != "self" } ?: return false
+    return !person.hiddenFromFriends || FriendSettlements.basis(this, id).any { it.owedToSelf != 0L }
+}
+
+fun Book.visibleFriends(): List<Person> = people.filter { isFriendVisible(it.id) }
+
+/** Retained deleted records are excluded from live selectors, but remain in portable backups. */
+fun Book.activeGroups(): List<Group> = groups.filterNot { it.deleted }
+fun Book.activeExpenses(): List<Expense> {
+    val active = activeGroups().map { it.id }.toSet()
+    return expenses.filter { !it.deleted && it.groupId in active }
+}
+fun Book.activeSettlements(): List<Settlement> {
+    val active = activeGroups().map { it.id }.toSet()
+    return settlements.filter { !it.deleted && it.groupId in active }
+}

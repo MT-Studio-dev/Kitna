@@ -147,6 +147,7 @@ class NewFeatureRuntimeTest {
         compose.onNodeWithText("Group name").performTextInput("Blue trip")
         compose.onNodeWithText("Add members \u00b7 1 selected").performScrollTo().performClick()
         compose.onNodeWithText("Alex").performScrollTo().performClick()
+        compose.onAllNodesWithText("Add without email").onLast().performClick()
         compose.onNodeWithText("Choose icon and colour").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Group icon plane").performScrollTo().performClick().assertIsSelected()
         compose.onNodeWithContentDescription("Group colour blue").performScrollTo().performClick().assertIsSelected()

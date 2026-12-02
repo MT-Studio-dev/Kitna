@@ -7,6 +7,7 @@ import app.kitna.core.*
 import app.kitna.data.LocalStore
 import app.kitna.data.CloudCoordinator
 import app.kitna.data.KitnaRuntime
+import app.kitna.data.DiagnosticLog
 import android.net.Uri
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,13 +33,13 @@ class KitnaViewModel(application: Application) : AndroidViewModel(application) {
     fun retryLoad() { viewModelScope.launch {
         try { runtime.load(); error.value = null }
         catch (cancelled: CancellationException) { throw cancelled }
-        catch (failure: Exception) { error.value = "Could not load your records. Your stored data has been kept. ${failure.message.orEmpty()}" }
+        catch (failure: Exception) { DiagnosticLog.failure("load_records", failure); error.value = "Could not load your records. Your stored data has been kept. ${failure.message.orEmpty()}" }
     } }
     private suspend fun mutate(captureQueued: ((Book) -> Unit)? = null, transform: (Book) -> Book): Result<Unit> = commandMutex.withLock {
         mutableSaving.value = true
         try { store.update { current -> SharedBooks.queueChanges(current, transform(current), cloud.state.value.session?.id).also { queued -> captureQueued?.invoke(queued) } }; cloud.requestSync(); Result.success(Unit) }
         catch (cancelled: CancellationException) { throw cancelled }
-        catch (failure: Exception) { Result.failure(failure) }
+        catch (failure: Exception) { DiagnosticLog.failure("save_records", failure); Result.failure(failure) }
         finally { mutableSaving.value = false }
     }
     suspend fun addPerson(name: String) = mutate { BookActions.addPerson(it, name) }
@@ -48,14 +49,22 @@ class KitnaViewModel(application: Application) : AndroidViewModel(application) {
     }
     suspend fun renamePerson(id: String, name: String) = mutate { BookActions.renamePerson(it, id, name) }
     suspend fun deletePerson(id: String) = mutate { BookActions.deletePerson(it, id) }
+    suspend fun restorePerson(id: String) = mutate { BookActions.restorePerson(it, id) }
     suspend fun renameSelf(name: String) = renamePerson("self", name)
     suspend fun saveGroup(group: Group, original: Group? = null) = mutate {
-        require(original==null || it.sharedGroups.none { link -> link.groupId==group.id } || it.groups.find { g -> g.id==group.id }==original) { "This group changed on another phone. Close this editor and reopen the latest group before saving." }
+        require(original == null || it.groups.find { g -> g.id == group.id } == original) { "This group changed while you were editing. Reopen its settings before saving." }
         BookActions.saveGroup(it, group)
     }
     suspend fun addGroup(name: String, members: Set<String>) = saveGroup(Group(name = name, members = members.sorted()))
     suspend fun archive(group: Group) = mutate { BookActions.archive(it, group) }
-    suspend fun deleteGroup(id: String) = mutate { BookActions.deleteGroup(it, id) }
+    suspend fun deleteGroup(id: String): Result<Unit> {
+        if (book.value?.sharedGroups?.any { it.groupId == id } == true) return cloud.setGroupDeleted(id, true)
+        return mutate { BookActions.deleteGroup(it, id) }
+    }
+    suspend fun restoreGroup(id: String): Result<Unit> {
+        if (book.value?.sharedGroups?.any { it.groupId == id } == true) return cloud.setGroupDeleted(id, false)
+        return mutate { BookActions.restoreGroup(it, id) }
+    }
     suspend fun saveExpense(expense: Expense, original: Expense? = null) = mutate {
         require(original==null || it.sharedGroups.none { link -> link.groupId==expense.groupId } || it.expenses.find { e -> e.id==expense.id }==original) { "This expense changed on another phone. Your draft is kept; reopen the latest expense before saving." }
         BookActions.saveExpense(it, expense)
@@ -102,10 +111,15 @@ class KitnaViewModel(application: Application) : AndroidViewModel(application) {
     suspend fun saveNonGroupExpense(expense: Expense, participantIds: Set<String>) = mutate { BookActions.saveNonGroupExpense(it, expense, participantIds) }
     suspend fun addGroupMembers(groupId: String, personIds: Set<String>): Result<Unit> {
         if (book.value?.sharedGroups?.any { it.groupId == groupId } == true) return cloud.addMembers(groupId, personIds)
-        return mutate { current ->
-            val group = requireNotNull(current.groups.find { it.id == groupId }) { "Group no longer exists." }
-            BookActions.saveGroup(current, group.copy(members = (group.members + personIds.sorted()).distinct()))
-        }
+        return mutate { BookActions.addLocalGroupMembers(it, groupId, personIds) }
+    }
+    suspend fun removeGroupMember(groupId: String, personId: String): Result<Unit> {
+        if (book.value?.sharedGroups?.any { it.groupId == groupId } == true) return cloud.removeMember(groupId, personId)
+        return mutate { BookActions.removeLocalGroupMember(it, groupId, personId) }
+    }
+    suspend fun saveGroupMemberEmail(groupId: String, personId: String, email: String): Result<Unit> {
+        if (book.value?.sharedGroups?.any { it.groupId == groupId } == true) return cloud.saveGroupMemberEmail(groupId, personId, email)
+        return mutate { BookActions.saveLocalGroupMemberEmail(it, groupId, personId, email) }
     }
     suspend fun resetBook(): Result<Unit> = commandMutex.withLock {
         mutableSaving.value = true

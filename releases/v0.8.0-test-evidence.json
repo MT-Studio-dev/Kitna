@@ -1,0 +1,1004 @@
+{
+  "app": {
+    "cases": {
+      "app.kitna.ActivityNotificationsRuntimeTest.typedRecordVersionsClassifyExpensesNamedRepaymentWithoutReadingTheirText": {
+        "status": "passed"
+      },
+      "app.kitna.ActivityNotificationsRuntimeTest.disabledUpdatesAndImportedEventsDoNotBecomeLaterNotificationFloods": {
+        "status": "passed"
+      },
+      "app.kitna.ActivityNotificationsRuntimeTest.existingAndroidChannelBlockIsRespectedWithoutOverwritingTheUserChoice": {
+        "status": "passed"
+      },
+      "app.kitna.ActivityNotificationsRuntimeTest.mutedCategoriesAdvanceCursorsAndDoNotReplayWhenEnabledAfterRestart": {
+        "status": "passed"
+      },
+      "app.kitna.ActivityNotificationsRuntimeTest.rapidOwnOverwriteAndImportedPeerRecordNeverBypassAMutedExpenseCategory": {
+        "status": "passed"
+      },
+      "app.kitna.ActivityNotificationsRuntimeTest.ownImportedAndUnchangedVersionsDoNotBecomeFinancialAlertsAndAccountSwitchCancelsEverything": {
+        "status": "passed"
+      },
+      "app.kitna.ActivityNotificationsRuntimeTest.runtimePermissionGatesBackgroundDeliveryWithoutReplayingMutedHistory": {
+        "status": "passed"
+      },
+      "app.kitna.ActivityNotificationsRuntimeTest.schedulerStopsWhenEveryCategoryIsMutedAndResumesForASelectedCategory": {
+        "status": "passed"
+      },
+      "app.kitna.ActivityNotificationsRuntimeTest.baselineOwnEditsAndReplaysStaySilentWhileNewFriendActivityNotifies": {
+        "status": "passed"
+      },
+      "app.kitna.ActivityNotificationsRuntimeTest.logoutCancelsJobsAndIgnoresStaleDeliveryUntilANewBaseline": {
+        "status": "passed"
+      },
+      "app.kitna.AppearanceDefaultRuntimeTest.anUnsetAppearanceStartsInLightAndKeepsSettingsReachable": {
+        "status": "passed"
+      },
+      "app.kitna.AppUpdateSafetyTest.packageSignatureAndBothVersionFieldsMustMatchBeforeInstallation": {
+        "status": "passed"
+      },
+      "app.kitna.AppUpdateSafetyTest.stableReleasesRequireAValidChecksumAndExactRepositoryAsset": {
+        "status": "passed"
+      },
+      "app.kitna.AppUpdateSafetyTest.versionComparisonIsNumericAndUnstableOrAmbiguousNamesAreRejected": {
+        "status": "passed"
+      },
+      "app.kitna.AppUpdateSafetyTest.sidecarChecksumMustNameExactlyTheDownloadedApk": {
+        "status": "passed"
+      },
+      "app.kitna.AppUpdateSafetyTest.listSelectionUsesHighestNumericVersionAndHonorsTheChosenChannel": {
+        "status": "passed"
+      },
+      "app.kitna.AppUpdateSafetyTest.unrelatedAssetsHttpCredentialsAndLookalikeHostsAreRejected": {
+        "status": "passed"
+      },
+      "app.kitna.AppUpdatesRuntimeTest.networkAndEmptyReleaseErrorsNeverClaimTheInstalledVersionIsLatest": {
+        "status": "passed"
+      },
+      "app.kitna.AppUpdatesRuntimeTest.channelChangesRefetchAndPersistWithoutSilentlyAcceptingAPreview": {
+        "status": "passed"
+      },
+      "app.kitna.AppUpdatesRuntimeTest.manualChecksDistinguishNewVersionsFromCurrentVersions": {
+        "status": "passed"
+      },
+      "app.kitna.AppUpdatesRuntimeTest.cachedAvailabilityAndLaterChoiceSurviveRestartsWithoutUnnecessaryRequests": {
+        "status": "passed"
+      },
+      "app.kitna.BugReportsRuntimeTest.staleSingleBumpsAndInvalidSensorValuesDoNotOpenReport": {
+        "status": "passed"
+      },
+      "app.kitna.BugReportsRuntimeTest.sustainedAccelerationIsNotASecondShakePeak": {
+        "status": "passed"
+      },
+      "app.kitna.BugReportsRuntimeTest.shakeOptOutIsRetainedAndManualReportsRemainAvailable": {
+        "status": "passed"
+      },
+      "app.kitna.BugReportsRuntimeTest.fatalErrorsAreRecordedAndDelegatedOnceWithoutReplacingTheOriginal": {
+        "status": "passed"
+      },
+      "app.kitna.BugReportsRuntimeTest.archiveHonorsBothAttachmentChoicesAndContainsVersionDetails": {
+        "status": "passed"
+      },
+      "app.kitna.BugReportsRuntimeTest.safeLogsSurviveProcessReinitializationAndUntrustedFileLinesAreDropped": {
+        "status": "passed"
+      },
+      "app.kitna.BugReportsRuntimeTest.logsExcludeMessagesPayloadsAndUntrustedEventNames": {
+        "status": "passed"
+      },
+      "app.kitna.BugReportsRuntimeTest.shakeNeedsSeparatePeaksAndHasCooldown": {
+        "status": "passed"
+      },
+      "app.kitna.BugReportUiRuntimeTest.reportRequiresDescriptionAndUserCanRemoveScreenshotAndReviewLogs": {
+        "status": "passed"
+      },
+      "app.kitna.BugReportUiRuntimeTest.cancelDoesNotLaunchAnotherAppOrShareAnything": {
+        "status": "passed"
+      },
+      "app.kitna.CloudAuthProtocolRuntimeTest.exchangeSendsCodeAndVerifierInJsonThenRejectsAReplayedCallback": {
+        "status": "passed"
+      },
+      "app.kitna.CloudAuthProtocolRuntimeTest.beginCreatesS256PkceWithoutPuttingTheVerifierOrApiKeyInTheBrowserUrl": {
+        "status": "passed"
+      },
+      "app.kitna.CloudAuthProtocolRuntimeTest.httpFailureMappingPreservesCodesAndLimitsRemoteMessageSize": {
+        "status": "passed"
+      },
+      "app.kitna.CloudAuthProtocolRuntimeTest.unexpectedMissingOrExpiredCallbacksNeverReachTheTokenEndpoint": {
+        "status": "passed"
+      },
+      "app.kitna.CloudAuthProtocolRuntimeTest.aRejectedRefreshKeepsTheLastSavedSessionInsteadOfPartiallyReplacingIt": {
+        "status": "passed"
+      },
+      "app.kitna.CloudAuthProtocolRuntimeTest.clearingTheAccountRemovesBothSessionAndPendingBrowserSignIn": {
+        "status": "passed"
+      },
+      "app.kitna.CloudAuthProtocolRuntimeTest.acceptedSessionReopensAndRefreshRotationReplacesThePersistedCredentials": {
+        "status": "passed"
+      },
+      "app.kitna.CloudAuthProtocolRuntimeTest.authenticatedJsonAndPhotoRequestsUseDifferentContentTypesAndNeverFollowRedirects": {
+        "status": "passed"
+      },
+      "app.kitna.CloudAuthProtocolRuntimeTest.oversizedResponsesAndInvalidConfigurationFailBeforeAnyStateCanBeAccepted": {
+        "status": "passed"
+      },
+      "app.kitna.CloudCoordinatorRuntimeTest.reconnectAfterReopeningUsesTheOriginalCommandIdsAndAcknowledgesVersionsInOrder": {
+        "status": "passed"
+      },
+      "app.kitna.CloudCoordinatorRuntimeTest.aNetworkFailureKeepsTheEntireDurableQueueAndOptimisticLedgerForRetry": {
+        "status": "passed"
+      },
+      "app.kitna.CloudCoordinatorRuntimeTest.firstConflictStopsLaterQueuedEditsWhileRefreshingTheServerSnapshotAndKeepingTheDraft": {
+        "status": "passed"
+      },
+      "app.kitna.CloudCoordinatorRuntimeTest.aConnectedFriendJoiningANewSlotDoesNotBreakHistoricalOrPendingExpenseProjection": {
+        "status": "passed"
+      },
+      "app.kitna.CloudCoordinatorRuntimeTest.shortCodeUsesTheAuthenticatedOwnerRpcAfterProtocolTwoSync": {
+        "status": "passed"
+      },
+      "app.kitna.CloudCoordinatorRuntimeTest.malformedGroupKeepsItsCacheAndQueueWhileOtherGroupsSyncAndAFullRetryRepairsIt": {
+        "status": "passed"
+      },
+      "app.kitna.CloudCoordinatorRuntimeTest.invalidCodeJsonResponseKeepsTheBookAndShowsTheServerExplanation": {
+        "status": "passed"
+      },
+      "app.kitna.CollaborationCoordinatorRuntimeTest.batchRetryUsesStableParticipantIdsAndDoesNotEraseAnAcceptedFriendAccount": {
+        "status": "passed"
+      },
+      "app.kitna.CollaborationCoordinatorRuntimeTest.unaddressedFriendRequiresSenderConfirmationBeforeMergingHistoricalIdentity": {
+        "status": "passed"
+      },
+      "app.kitna.CollaborationCoordinatorRuntimeTest.joiningAnAlreadyImportedGroupOpensTheSameLocalGroupAndClearsPersistedInvitation": {
+        "status": "passed"
+      },
+      "app.kitna.CollaborationCoordinatorRuntimeTest.acceptingVerifiedEmailFriendReusesLocalHistoryAndRepeatedAcceptanceDoesNotDuplicate": {
+        "status": "passed"
+      },
+      "app.kitna.CollaborationCoordinatorRuntimeTest.pendingInvitationSurvivesRestartAndGoogleCallbackWithoutAutomaticAcceptance": {
+        "status": "passed"
+      },
+      "app.kitna.EmailFirstMembersRuntimeTest.manualGroupMemberRequiresEmailUntilExplicitlySkipped": {
+        "status": "passed"
+      },
+      "app.kitna.EmailFirstMembersRuntimeTest.groupCreationOffersExplicitNameOnlyMemberChoice": {
+        "status": "passed"
+      },
+      "app.kitna.EmailFirstMembersRuntimeTest.defaultEmailIsValidatedNormalizedAndSavedBeforeAdding": {
+        "status": "passed"
+      },
+      "app.kitna.EmailFirstMembersRuntimeTest.selectingExistingNameOnlyFriendRequiresEmailOrExplicitChoice": {
+        "status": "passed"
+      },
+      "app.kitna.ExpensePreviewRuntimeTest.renderSimpleGroupEditorInLightAndDark": {
+        "status": "passed"
+      },
+      "app.kitna.ExpensePreviewRuntimeTest.largeTextOnSmallScreenKeepsSaveSelectionsAndToolbarReachable": {
+        "status": "passed"
+      },
+      "app.kitna.FriendConnectionIsolationRuntimeTest.ambiguousSharedSlotsStaySeparateWhileUnrelatedExpensesAndSnapshotsSynchronize": {
+        "status": "passed"
+      },
+      "app.kitna.FriendConnectionIsolationRuntimeTest.repaymentsBetweenAliasesStayIntactWhileUnrelatedExpensesSynchronize": {
+        "status": "passed"
+      },
+      "app.kitna.FriendConnectionIsolationRuntimeTest.establishedAccountMismatchStillFailsWithoutMergingOrAcknowledgingRecords": {
+        "status": "passed"
+      },
+      "app.kitna.FriendConnectionIsolationRuntimeTest.networkFailuresAreStillReportedAndDoNotAcknowledgePendingExpenses": {
+        "status": "passed"
+      },
+      "app.kitna.FriendsAndGroupsRuntimeTest.memberSelectionAddsMultiplePeopleInOneSaveAndMarksExistingMembers": {
+        "status": "passed"
+      },
+      "app.kitna.FriendsAndGroupsRuntimeTest.directLedgerConnectsItsExistingFriendAndDoesNotOfferANewMemberCode": {
+        "status": "passed"
+      },
+      "app.kitna.FriendsAndGroupsRuntimeTest.groupCanBeCreatedWithOnlyItsNameAndNoOnlineConfiguration": {
+        "status": "passed"
+      },
+      "app.kitna.FriendsAndGroupsRuntimeTest.nameOnlyFriendIsSavedWithoutAuthenticationAndDuplicateNameReusesIt": {
+        "status": "passed"
+      },
+      "app.kitna.FriendsAndGroupsRuntimeTest.unifiedFriendsScreenRendersInLightAndDarkThemes": {
+        "status": "passed"
+      },
+      "app.kitna.GroupActionAvailabilityTest.wrongAccountAndRevokedMembershipCannotModifyOrLeave": {
+        "status": "passed"
+      },
+      "app.kitna.GroupActionAvailabilityTest.regularJoinedMembersCanAddExpensesAndLeaveButCannotChangeGroupSettings": {
+        "status": "passed"
+      },
+      "app.kitna.GroupActionAvailabilityTest.pendingReviewDisablesNewEditsAndInactiveMembersCannotLeave": {
+        "status": "passed"
+      },
+      "app.kitna.GroupActionAvailabilityTest.localGroupsOfferArchiveButNeverLeaveAndArchivedGroupsOfferRestore": {
+        "status": "passed"
+      },
+      "app.kitna.GroupActionAvailabilityTest.ownersNeedAJoinedReplacementAndNoUnsentChangesBeforeLeaving": {
+        "status": "passed"
+      },
+      "app.kitna.GroupListVisibilityTest.zeroPersonalBalanceAndZeroNetCyclesAreNotEnoughToHideAGroup": {
+        "status": "passed"
+      },
+      "app.kitna.GroupListVisibilityTest.showSettledRevealsHistoryWithoutIncludingArchivedOrHiddenLedgers": {
+        "status": "passed"
+      },
+      "app.kitna.GroupListVisibilityTest.defaultKeepsNewGroupsAndOutstandingDebtsAndHidesOnlySettledHistory": {
+        "status": "passed"
+      },
+      "app.kitna.GroupListVisibilityTest.archivedDisclosureIncludesArchivedSettledGroupsIndependently": {
+        "status": "passed"
+      },
+      "app.kitna.GroupListVisibilityTest.settledGroupsRemainSearchableWithoutExpandingTheDisclosure": {
+        "status": "passed"
+      },
+      "app.kitna.GroupMemberDetailsRuntimeTest.memberDetailsRenderInLightAndDark": {
+        "status": "passed"
+      },
+      "app.kitna.GroupMemberDetailsRuntimeTest.selfAndArchivedMembersHaveNoUsableRemovalOrEmailEditing": {
+        "status": "passed"
+      },
+      "app.kitna.GroupMemberDetailsRuntimeTest.removalRequiresAcceptanceAndPreservesHistoricalBalancesAndRepayments": {
+        "status": "passed"
+      },
+      "app.kitna.GroupMemberDetailsRuntimeTest.closingAnEmailDraftWarnsAndKeepEditingPreservesTheText": {
+        "status": "passed"
+      },
+      "app.kitna.GroupMemberDetailsRuntimeTest.tappingMemberShowsStatusAndItsGroupBalance": {
+        "status": "passed"
+      },
+      "app.kitna.GroupMemberDetailsRuntimeTest.optionalEmailIsValidatedAndSavedWithoutRegistration": {
+        "status": "passed"
+      },
+      "app.kitna.GroupMemberPresentationTest.anOwnershipChangeImmediatelyHidesStaleInvitationContactAndControls": {
+        "status": "passed"
+      },
+      "app.kitna.GroupMemberPresentationTest.selfUsesOnlyItsVerifiedEmailAndPendingChangesBlockMemberChanges": {
+        "status": "passed"
+      },
+      "app.kitna.GroupMemberPresentationTest.aJoinedIdentityCannotBeEditedEvenWithAStaleInvitationResponse": {
+        "status": "passed"
+      },
+      "app.kitna.GroupMemberPresentationTest.wrongAccountsAndInactiveMembersCannotReuseDetailsOrManagementControls": {
+        "status": "passed"
+      },
+      "app.kitna.GroupMemberPresentationTest.cachedLocalEmailIsNeverASharedAccountEmailSource": {
+        "status": "passed"
+      },
+      "app.kitna.GroupMemberPresentationTest.localEmailEditingAndRemovalDoNotRequireAnAccountOrZeroBalance": {
+        "status": "passed"
+      },
+      "app.kitna.GroupMemberPresentationTest.ownersSeeOnlyTheAuthorizedInvitationEmailForAnUnclaimedMember": {
+        "status": "passed"
+      },
+      "app.kitna.GroupPeopleRuntimeTest.peopleOpensTheSameEditableMemberDetailsAndKeepsHistoryOnRemoval": {
+        "status": "passed"
+      },
+      "app.kitna.GroupQuickActionsRuntimeTest.overflowHasAnAccessibleTouchTargetAndArchiveRestoreKeepHistory": {
+        "status": "passed"
+      },
+      "app.kitna.GroupQuickActionsRuntimeTest.archivedSettledGroupsAreVisibleWithOnlyTheArchivedChoiceEnabled": {
+        "status": "passed"
+      },
+      "app.kitna.GroupQuickActionsRuntimeTest.settledGroupsHaveOneDisclosureAndRemainAvailableWithoutChangingHistory": {
+        "status": "passed"
+      },
+      "app.kitna.GroupQuickActionsRuntimeTest.unsimplifiedZeroNetCyclesRemainVisibleAsOpenBalances": {
+        "status": "passed"
+      },
+      "app.kitna.GroupQuickActionsRuntimeTest.outstandingBalancesExplainWhyArchiveIsUnavailable": {
+        "status": "passed"
+      },
+      "app.kitna.GroupQuickActionsRuntimeTest.settledGroupCanBeFoundBySearchWithoutExpandingTheList": {
+        "status": "passed"
+      },
+      "app.kitna.GroupQuickActionsRuntimeTest.longPressOpensQuickActionsWithoutOpeningTheGroup": {
+        "status": "passed"
+      },
+      "app.kitna.GroupQuickActionsRuntimeTest.ownerLeaveConfirmationExplainsTransferAndRequiresExplicitAcceptance": {
+        "status": "passed"
+      },
+      "app.kitna.GroupQuickActionsRuntimeTest.quickMembersAndSettingsReturnToGroupsAndDetailSettingsReturnToGroup": {
+        "status": "passed"
+      },
+      "app.kitna.GroupQuickActionsRuntimeTest.quickActionsRenderInLightAndDarkWithLeaveAndArchiveRestrictions": {
+        "status": "passed"
+      },
+      "app.kitna.GroupQuickActionsRuntimeTest.quickAddExpenseKeepsTheSelectedGroupAsItsDefault": {
+        "status": "passed"
+      },
+      "app.kitna.GroupQuickActionsRuntimeTest.groupsWithDebtsBetweenOtherMembersRemainVisibleWithClearSummary": {
+        "status": "passed"
+      },
+      "app.kitna.GuidanceAndEntryRuntimeTest.helpSharesOnlyUserReviewedBasicDiagnosticsThroughTheChooser": {
+        "status": "passed"
+      },
+      "app.kitna.GuidanceAndEntryRuntimeTest.invalidExpenseFocusesAndExplainsTheFirstInvalidFieldWithoutDiscardingDraft": {
+        "status": "passed"
+      },
+      "app.kitna.GuidanceAndEntryRuntimeTest.setupExplainsSharingAndOffersBothGoogleAndLocalStart": {
+        "status": "passed"
+      },
+      "app.kitna.GuidanceAndEntryRuntimeTest.duplicateCreatesANewDatedExpenseAndLeavesSourceAndReceiptsUntouched": {
+        "status": "passed"
+      },
+      "app.kitna.HomeSearchRuntimeTest.homeSearchFindsExpenseDescriptionCategoryPeopleAndAmounts": {
+        "status": "passed"
+      },
+      "app.kitna.HomeSearchRuntimeTest.paymentsAreSearchableAndDeletedExpensesAreExcluded": {
+        "status": "passed"
+      },
+      "app.kitna.HomeSearchRuntimeTest.noMatchesAndClearSearchDoNotMasqueradeAsAnEmptyBook": {
+        "status": "passed"
+      },
+      "app.kitna.InboxAndSharingRuntimeTest.deferredConnectionsOfferReviewWithoutInflatingIncomingInvitationCounts": {
+        "status": "passed"
+      },
+      "app.kitna.InboxAndSharingRuntimeTest.mainBannerOnlyShowsPendingInvitationsAndOpensTheInbox": {
+        "status": "passed"
+      },
+      "app.kitna.InboxAndSharingRuntimeTest.unifiedInboxAcceptsTheCorrectTargetsAndRendersBothThemes": {
+        "status": "passed"
+      },
+      "app.kitna.InboxAndSharingRuntimeTest.rowsShowDurableSharingStatesAndOnlyOfferRetryForTheRecoverableExpense": {
+        "status": "passed"
+      },
+      "app.kitna.InboxSharingCoordinatorRuntimeTest.aSaveAfterTheCapturedBatchGetsOneFollowUpPassWithoutAnotherPollingLoop": {
+        "status": "passed"
+      },
+      "app.kitna.InboxSharingCoordinatorRuntimeTest.foregroundAndManualRefreshShareOnePassAndRefreshBothInboxKinds": {
+        "status": "passed"
+      },
+      "app.kitna.InboxSharingCoordinatorRuntimeTest.invitationReceivedDuringBlockedStatusStaysLiveAfterSyncAndRestart": {
+        "status": "passed"
+      },
+      "app.kitna.InboxSharingCoordinatorRuntimeTest.explicitFriendAndGroupAcceptanceImmediatelyRemoveTheirCachedInboxRows": {
+        "status": "passed"
+      },
+      "app.kitna.InboxSharingCoordinatorRuntimeTest.completingAnOldAcceptanceCannotDismissANewerPendingInvitation": {
+        "status": "passed"
+      },
+      "app.kitna.InboxSharingCoordinatorRuntimeTest.offlineAttemptKeepsDurableEditThenRetryAcknowledgesOnlyItsActualVersion": {
+        "status": "passed"
+      },
+      "app.kitna.InvitationLinksRuntimeTest.foreignHostsCredentialsAmbiguousTokensAndMalformedRoutesAreRejected": {
+        "status": "passed"
+      },
+      "app.kitna.InvitationLinksRuntimeTest.customAndLegacyRoutesRemainReadable": {
+        "status": "passed"
+      },
+      "app.kitna.InvitationLinksRuntimeTest.httpsLinksHaveARealStaticPageAndKeepSecretsOutOfHttpRequests": {
+        "status": "passed"
+      },
+      "app.kitna.InvitationRoutingRuntimeTest.unknownHostsPathsAndMalformedSecretsCannotBecomePendingInvitations": {
+        "status": "passed"
+      },
+      "app.kitna.InvitationRoutingRuntimeTest.groupAndFriendLinksRoundTripWithDistinctSemantics": {
+        "status": "passed"
+      },
+      "app.kitna.LocalStoreRuntimeTest.malformedRestoreAndInvalidMutationKeepDurableRecords": {
+        "status": "passed"
+      },
+      "app.kitna.LocalStoreRuntimeTest.savedBookSurvivesClosingAndReopeningDatabase": {
+        "status": "passed"
+      },
+      "app.kitna.LocalStoreRuntimeTest.concurrentEditsDoNotLoseSavedPeople": {
+        "status": "passed"
+      },
+      "app.kitna.LocalStoreRuntimeTest.existingVersionOneDatabaseLoadsWithoutLosingExpenses": {
+        "status": "passed"
+      },
+      "app.kitna.LocalStoreRuntimeTest.existingOversizedSingleRowBookCanLoadAndBeUpdated": {
+        "status": "passed"
+      },
+      "app.kitna.LocalStoreRuntimeTest.booksLargerThanAndroidCursorWindowReloadWithoutUnicodeLoss": {
+        "status": "passed"
+      },
+      "app.kitna.LocalStoreUpdateRuntimeTest.anUnsupportedDatabaseVersionDoesNotTriggerDestructiveFallback": {
+        "status": "passed"
+      },
+      "app.kitna.LocalStoreUpdateRuntimeTest.explicitEraseRemovesUpgradeCopiesAsWellAsTheCurrentBook": {
+        "status": "passed"
+      },
+      "app.kitna.LocalStoreUpdateRuntimeTest.malformedOldDataFailsClosedInsteadOfStartingANewEmptyBook": {
+        "status": "passed"
+      },
+      "app.kitna.LocalStoreUpdateRuntimeTest.firstTrackedUpdateOfAnOlderInstallAlsoPreservesData": {
+        "status": "passed"
+      },
+      "app.kitna.LocalStoreUpdateRuntimeTest.updateKeepsEveryRecordAndAReadOnlyCopyBeforeFirstRewrite": {
+        "status": "passed"
+      },
+      "app.kitna.MainActivityRuntimeTest.newFriendCanRecordPaymentBeforeAnyExpenseOrGroup": {
+        "status": "passed"
+      },
+      "app.kitna.MainActivityRuntimeTest.failedSaveKeepsTheFriendDraftVisible": {
+        "status": "passed"
+      },
+      "app.kitna.MainActivityRuntimeTest.createGroupAndSaveMultiplePayersWithPercentageSplit": {
+        "status": "passed"
+      },
+      "app.kitna.MainActivityRuntimeTest.launchAndNavigateWithoutAnyAccountFlow": {
+        "status": "passed"
+      },
+      "app.kitna.MainActivityRuntimeTest.deletingRepaymentOffersUndoAfterReturningToFriendHistory": {
+        "status": "passed"
+      },
+      "app.kitna.MainActivityRuntimeTest.nonGroupHistoryShowsTwoFriendLedgersFromTheSameMonth": {
+        "status": "passed"
+      },
+      "app.kitna.MainActivityRuntimeTest.friendAndDirectExpenseSaveThenEditThroughTheInterface": {
+        "status": "passed"
+      },
+      "app.kitna.MangaAccessibilityRuntimeTest.renderOnboardingAndHelpInTheSelectedMangaStyle": {
+        "status": "passed"
+      },
+      "app.kitna.MangaAccessibilityRuntimeTest.largeTextBudgetEditAndExpenseRemainReachableInLightAndDarkThemes": {
+        "status": "passed"
+      },
+      "app.kitna.MangaAccessibilityRuntimeTest.mtStudioAboutPreservesBannerRatioAndSupportsLargeTypeInBothThemes": {
+        "status": "passed"
+      },
+      "app.kitna.MemberManagementCoordinatorRuntimeTest.protocolFourReadsOnlyTheOpenedMemberAndLinkedAccountsCannotBeReassigned": {
+        "status": "passed"
+      },
+      "app.kitna.MemberManagementCoordinatorRuntimeTest.protocolThreeFallbackNeverInventsPrivateEmailAndExistingTargetedInviteKeepsHistory": {
+        "status": "passed"
+      },
+      "app.kitna.MemberManagementCoordinatorRuntimeTest.legacyBackendCannotReactivateRemovedHistoryFromNewOrAlreadyQueuedShares": {
+        "status": "passed"
+      },
+      "app.kitna.NewFeatureRuntimeTest.keywordSuggestionCanBeManuallyOverriddenAndEnabledAgain": {
+        "status": "passed"
+      },
+      "app.kitna.NewFeatureRuntimeTest.chosenGroupIconAndColourPersistAndPickerCancelKeepsCommittedChoice": {
+        "status": "passed"
+      },
+      "app.kitna.NewFeatureRuntimeTest.multiplePayersShowRemainingAndOverpaymentThenFillExactRemainder": {
+        "status": "passed"
+      },
+      "app.kitna.NewFeatureRuntimeTest.editingExistingManualCategoryDoesNotRewriteItFromDescription": {
+        "status": "passed"
+      },
+      "app.kitna.NotificationBrandingRuntimeTest.deliveredActivityNotificationUsesKitnaSmallAndColorMarks": {
+        "status": "passed"
+      },
+      "app.kitna.NotificationBrandingRuntimeTest.requiredSmallAndOptionalColorIconsResolveOnMinimumAndroidVersion": {
+        "status": "passed"
+      },
+      "app.kitna.NotificationBrandingRuntimeTest.smallKitnaMarkIsAVisibleWhiteAlphaMaskWithoutALauncherBackground": {
+        "status": "passed"
+      },
+      "app.kitna.NotificationBrandingRuntimeTest.colorRendererBoundsAllocationAndFallsBackWhenDrawableFails": {
+        "status": "passed"
+      },
+      "app.kitna.NotificationBrandingRuntimeTest.privacyVersionCanUseOnlyTheRequiredMarkAndRetainItsOwnText": {
+        "status": "passed"
+      },
+      "app.kitna.PermissionsRuntimeTest.firstOpenWaitsUntilReadyAndDeclineDoesNotBlockTheBookOrRepeat": {
+        "status": "passed"
+      },
+      "app.kitna.PermissionsRuntimeTest.permanentlyDeniedPermissionOpensAndroidSettingsFromTheFeature": {
+        "status": "passed"
+      },
+      "app.kitna.PermissionsRuntimeTest.existingNotificationOptInIsKeptWithoutAnotherIntro": {
+        "status": "passed"
+      },
+      "app.kitna.PermissionsRuntimeTest.allowEnablesAlertsWithoutRequiringAnAccount": {
+        "status": "passed"
+      },
+      "app.kitna.PermissionsRuntimeTest.notificationPermissionUsesAndroidDialogAndRetriesWhenSharedActivityNeedsIt": {
+        "status": "passed"
+      },
+      "app.kitna.PrivacyHelpRuntimeTest.privacyAndDeletionOpenPublicResourcesWithoutAccountOrFinancialData": {
+        "status": "passed"
+      },
+      "app.kitna.PrivacyHelpRuntimeTest.deletionOnlyComposesAnEmailForUserReviewAndNeverAttachesRecords": {
+        "status": "passed"
+      },
+      "app.kitna.ReceiptStorageRuntimeTest.unsafePathsAndMissingPhotosAreRejectedBeforeReplacingTheBook": {
+        "status": "passed"
+      },
+      "app.kitna.ReceiptStorageRuntimeTest.oldJsonWithoutPhotoOrBudgetFieldsStillRestores": {
+        "status": "passed"
+      },
+      "app.kitna.ReceiptStorageRuntimeTest.jsonCannotReplaceRecordsWhenItsReferencedPhotoIsMissing": {
+        "status": "passed"
+      },
+      "app.kitna.ReceiptStorageRuntimeTest.importKeepsAPrivateSizedJpegAndRendersTransparencyAsWhitePaper": {
+        "status": "passed"
+      },
+      "app.kitna.ReceiptStorageRuntimeTest.receiptIdCollisionNeverOverwritesTheExistingImage": {
+        "status": "passed"
+      },
+      "app.kitna.ReceiptStorageRuntimeTest.failedDatabaseCommitRollsBackOnlyNewlyInstalledPhotos": {
+        "status": "passed"
+      },
+      "app.kitna.ReceiptStorageRuntimeTest.corruptReceiptRejectsTheWholeBackupAndKeepsExistingRecordsAndBytes": {
+        "status": "passed"
+      },
+      "app.kitna.ReceiptStorageRuntimeTest.completeZipRestoresCurrentAndHistoricalPhotosAfterAnExplicitErase": {
+        "status": "passed"
+      },
+      "app.kitna.ReferenceLayoutRuntimeTest.balancesExpandEachMemberAndOfferTheCorrectGroupForSettlement": {
+        "status": "passed"
+      },
+      "app.kitna.ReferenceLayoutRuntimeTest.accountKeepsDataToolsInSettingsAndOpensNotificationControls": {
+        "status": "passed"
+      },
+      "app.kitna.ReferenceLayoutRuntimeTest.referenceListsAndColoredGroupHeaderRenderInBothThemes": {
+        "status": "passed"
+      },
+      "app.kitna.ReferenceLayoutRuntimeTest.notificationSwitchesKeepIndependentChoicesWhenMasterIsTurnedOff": {
+        "status": "passed"
+      },
+      "app.kitna.ReleaseDataCompatibilityRuntimeTest.versionNineBookAndCompleteZipRetainBalancesPaymentPortionsDeletedHistoryAndReceiptBytes": {
+        "status": "passed"
+      },
+      "app.kitna.SharedInviteRuntimeTest.joinAcceptsFormattedLowerCaseAndSpacedGroupCodes": {
+        "status": "passed"
+      },
+      "app.kitna.SharedInviteRuntimeTest.joinAcceptsBareTokensDeepLinksAndTheWholeSharedMessage": {
+        "status": "passed"
+      },
+      "app.kitna.SharingStateTest.onlyIncomingUnexpiredInvitationsCountAndMalformedExpiryIsNotTrusted": {
+        "status": "passed"
+      },
+      "app.kitna.SharingStateTest.groupLinkAndGenericBusyNeverPretendANewEditHasBeenShared": {
+        "status": "passed"
+      },
+      "app.kitna.SharingStateTest.retryIsOnlyOfferedForRecoverableAttemptFailuresAndNeverForConflicts": {
+        "status": "passed"
+      },
+      "app.kitna.SimplifiedExpenseRuntimeTest.draftAndExcludedParticipantSurviveSheetsAndSavedStateRecreation": {
+        "status": "passed"
+      },
+      "app.kitna.SimplifiedExpenseRuntimeTest.backWarnsOnlyAfterMeaningfulChangesAndKeepsDraftWhenCancelled": {
+        "status": "passed"
+      },
+      "app.kitna.SimplifiedExpenseRuntimeTest.groupNeedsOnlyDescriptionAmountAndSaveAndRepeatedTapCreatesOneBill": {
+        "status": "passed"
+      },
+      "app.kitna.SimplifiedExpenseRuntimeTest.duplicatingAnExpenseWithARemovedMemberSplitsOnlyWithActiveMembers": {
+        "status": "passed"
+      },
+      "app.kitna.SimplifiedExpenseRuntimeTest.addingLocalFriendInsideEditorKeepsExpenseDraft": {
+        "status": "passed"
+      },
+      "app.kitna.SimplifiedExpenseRuntimeTest.choosingTheCurrentSplitMethodKeepsEnteredAmounts": {
+        "status": "passed"
+      },
+      "app.kitna.SimplifiedExpenseRuntimeTest.mainEntrySelectsMultipleFriendsAndSavesWithoutVisibleGroup": {
+        "status": "passed"
+      },
+      "app.kitna.SimplifiedSettlementRuntimeTest.friendWithNoGroupCanRecordPaymentAndInvalidDraftCreatesNoLedger": {
+        "status": "passed"
+      },
+      "app.kitna.SimplifiedSettlementRuntimeTest.expenseDeletionTokenIsCapturedFromTheDurablySavedGeneration": {
+        "status": "passed"
+      },
+      "app.kitna.SimplifiedSettlementRuntimeTest.staleSharedEditCannotOverwriteLatestRepaymentAndKeepsDraft": {
+        "status": "passed"
+      },
+      "app.kitna.SimplifiedSettlementRuntimeTest.optionalDetailsAndPeopleKeepAmountAcrossRecreation": {
+        "status": "passed"
+      },
+      "app.kitna.SimplifiedSettlementRuntimeTest.switchingContextRefreshesAutomaticAmountsAndPreservesManualAmounts": {
+        "status": "passed"
+      },
+      "app.kitna.SimplifiedSettlementRuntimeTest.aggregateFriendAllocationSurvivesRecreationAndRecordsOnlyItsActualTotal": {
+        "status": "passed"
+      },
+      "app.kitna.SimplifiedSettlementRuntimeTest.renderCompactSettleUpInBothThemes": {
+        "status": "passed"
+      },
+      "app.kitna.SimplifiedSettlementRuntimeTest.staleFriendBalancesRequireRefreshWhileManualAmountAndNoteAreKept": {
+        "status": "passed"
+      },
+      "app.kitna.SimplifiedSettlementRuntimeTest.persistedRepaymentDeletionTokenRejectsALaterIdenticalLocalDelete": {
+        "status": "passed"
+      },
+      "app.kitna.SimplifiedSettlementRuntimeTest.unauthorizedSharedPortionRejectsWholeLocalPaymentWithoutPartialRecords": {
+        "status": "passed"
+      },
+      "app.kitna.SimplifiedSettlementRuntimeTest.editedRepaymentCanBeDeletedFromMoreOptions": {
+        "status": "passed"
+      },
+      "app.kitna.SimplifiedSettlementRuntimeTest.friendNetIncludesOppositeDirectionsWithoutInventingPayments": {
+        "status": "passed"
+      },
+      "app.kitna.SimplifiedSettlementRuntimeTest.defaultDebtInvolvingYouNeedsOnlySaveAndRepeatedTapRecordsOnce": {
+        "status": "passed"
+      },
+      "app.kitna.TripFeaturesRuntimeTest.selectedReceiptIsCopiedPrivatelyAndReopensAfterTheSourceIsRemoved": {
+        "status": "passed"
+      },
+      "app.kitna.TripFeaturesRuntimeTest.groupBudgetPersistsAndTracksExpensesWithoutCountingRepayments": {
+        "status": "passed"
+      },
+      "app.kitna.TripFeaturesRuntimeTest.tripSummaryUsesTheCurrentLedgerAndSharesPlainTextThroughTheChooser": {
+        "status": "passed"
+      },
+      "app.kitna.TripPreviewRuntimeTest.renderBudgetSummaryAndLocalReceiptPhotos": {
+        "status": "passed"
+      },
+      "app.kitna.ui.ExpenseAllocationTest.invalidPartialAndOverflowingInputsCannotSave": {
+        "status": "passed"
+      },
+      "app.kitna.ui.ExpenseAllocationTest.exactSharesAndAdjustmentsPreservePaiseAndExcludedPeople": {
+        "status": "passed"
+      },
+      "app.kitna.ui.ExpenseAllocationTest.equalAndPercentageRemaindersAreStableAndReconcile": {
+        "status": "passed"
+      },
+      "app.kitna.ui.ExpenseFilterTest.validationRejectsInvalidDatesDateOrderAndAmountBounds": {
+        "status": "passed"
+      },
+      "app.kitna.ui.ExpenseFilterTest.categoryPersonDateAndAmountConditionsAllApplyTogether": {
+        "status": "passed"
+      },
+      "app.kitna.ui.ExpenseFilterTest.customCategoriesMatchWithoutBeingInTheBuiltInCategoryList": {
+        "status": "passed"
+      },
+      "app.kitna.ui.ExpenseFilterTest.activeFlagReflectsEveryFilterAndClearsWithDefaults": {
+        "status": "passed"
+      },
+      "app.kitna.ui.ExpenseFilterTest.searchMatchesDescriptionNotesGroupAndParticipantCaseInsensitively": {
+        "status": "passed"
+      },
+      "app.kitna.ui.ExpenseFilterTest.dateAndAmountBoundariesAreInclusiveAndUsePaise": {
+        "status": "passed"
+      },
+      "app.kitna.ui.ExpenseFilterTest.participantAndNotesSearchCannotBypassAnyOtherFilter": {
+        "status": "passed"
+      },
+      "app.kitna.ui.MangaPresentationTest.invalidBudgetInputCannotSilentlyCreateAnOnTrackWarning": {
+        "status": "passed"
+      },
+      "app.kitna.ui.MangaPresentationTest.groupsWithoutBudgetsCompareWithTheirLargestActiveBill": {
+        "status": "passed"
+      },
+      "app.kitna.ui.MangaPresentationTest.budgetWarningsChangeAtEachThresholdAndDistinguishUsedFromOver": {
+        "status": "passed"
+      },
+      "app.kitna.ui.MangaPresentationTest.magnitudeUsesTheWholeGroupBudgetAndHasReadableSmallMediumLargeStates": {
+        "status": "passed"
+      },
+      "app.kitna.ui.PaletteContrastTest.categoryIconsHaveNonTextContrastOnPlainAndEmphasizedExpenseRows": {
+        "status": "passed"
+      },
+      "app.kitna.ui.PaletteContrastTest.groupColorsKeepReadableInkUnderTheirMangaShading": {
+        "status": "passed"
+      },
+      "app.kitna.ui.PaletteContrastTest.budgetLabelsAndProgressRemainReadableAtEverySeverity": {
+        "status": "passed"
+      },
+      "app.kitna.ui.PaletteContrastTest.bothThemesProvideReadableTextAndVisibleControlOutlines": {
+        "status": "passed"
+      },
+      "app.kitna.ui.PaletteContrastTest.screenSurfacesAndPrimaryAccentsHaveACoolNeutralOrBlueCast": {
+        "status": "passed"
+      },
+      "app.kitna.UiPreviewRuntimeTest.renderPopulatedGroupsExpenseFormAndDetailsForVisualReview": {
+        "status": "passed"
+      },
+      "app.kitna.AppUpdateInstallationRecoveryTest.anIncompleteSavedDownloadReturnsToDownloadAndClearsItsReadyMetadata": {
+        "status": "passed"
+      },
+      "app.kitna.BugReportWindowSelectionTest.focusedDialogIsCapturedInsteadOfUnderlyingActivity": {
+        "status": "passed"
+      },
+      "app.kitna.BugReportWindowSelectionTest.noFocusedWindowFallsBackOnlyToVisibleActivity": {
+        "status": "passed"
+      },
+      "app.kitna.BugReportWindowSelectionTest.hiddenSecureWindowDoesNotBlockCurrentAppScreen": {
+        "status": "passed"
+      },
+      "app.kitna.BugReportWindowSelectionTest.visibleSecureWindowPreventsFallbackCaptureEvenWithoutFocus": {
+        "status": "passed"
+      }
+    },
+    "total": 232,
+    "passed": 232
+  },
+  "core": {
+    "cases": {
+      "app.kitna.core.AccountingTest.rejectMismatchedContributions": {
+        "status": "passed"
+      },
+      "app.kitna.core.AccountingTest.partialSettlementPreservesBalance": {
+        "status": "passed"
+      },
+      "app.kitna.core.AccountingTest.rejectFractionalPaise": {
+        "status": "passed"
+      },
+      "app.kitna.core.AccountingTest.randomSplitsAndSimplificationsPreserveTotals": {
+        "status": "passed"
+      },
+      "app.kitna.core.AccountingTest.roundingPreservesPaise": {
+        "status": "passed"
+      },
+      "app.kitna.core.AccountingTest.zeroWeightNeverReceivesRemainder": {
+        "status": "passed"
+      },
+      "app.kitna.core.AccountingTest.largeWeightsDoNotOverflow": {
+        "status": "passed"
+      },
+      "app.kitna.core.BookActionsTest.legacyBackupGetsSafeDefaultsAndNewBackupRoundTripsAllHistory": {
+        "status": "passed"
+      },
+      "app.kitna.core.BookActionsTest.realRepaymentCanBeRecordedWhenNetIsZeroAndThenCorrected": {
+        "status": "passed"
+      },
+      "app.kitna.core.BookActionsTest.invalidBackupReferencesAmountsAndDuplicateIdsAreRejected": {
+        "status": "passed"
+      },
+      "app.kitna.core.BookActionsTest.simplificationTogglePreservesEveryPersonNetAndFriendTotals": {
+        "status": "passed"
+      },
+      "app.kitna.core.BookActionsTest.retryingStableIdsDoesNotDuplicateRecordsOrAuditEntries": {
+        "status": "passed"
+      },
+      "app.kitna.core.BookActionsTest.archivedGroupsCannotBeMutatedAndCyclesCannotBeSilentlyArchived": {
+        "status": "passed"
+      },
+      "app.kitna.core.BookActionsTest.duplicateNamesAndHistoryBreakingMemberRemovalAreRejected": {
+        "status": "passed"
+      },
+      "app.kitna.core.BookActionsTest.amountParsingRejectsInvalidFormatsWithoutRoundingAndAllowsSignedAdjustments": {
+        "status": "passed"
+      },
+      "app.kitna.core.BookActionsTest.cancellingAnEmptyDirectLedgerDoesNotTrapFriendDeletion": {
+        "status": "passed"
+      },
+      "app.kitna.core.BookActionsTest.csvExportsAmountsReferencesCommentsAndEscapesFormulaInjection": {
+        "status": "passed"
+      },
+      "app.kitna.core.BookActionsTest.localMemberEmailIsValidatedAndSharingRemovedHistoryOmitsTheAddress": {
+        "status": "passed"
+      },
+      "app.kitna.core.BookActionsTest.directFriendLedgerIsReusedAndRenamed": {
+        "status": "passed"
+      },
+      "app.kitna.core.BookActionsTest.editDeleteRestoreUpdatesBalancesAndPreservesSnapshots": {
+        "status": "passed"
+      },
+      "app.kitna.core.BookActionsTest.removingMemberPreservesHistoryAndBalanceAndReaddingReusesTheirIdentity": {
+        "status": "passed"
+      },
+      "app.kitna.core.BookActionsTest.commentsRequireActualMemberAndPersistThroughExpenseDeletion": {
+        "status": "passed"
+      },
+      "app.kitna.core.BookActionsTest.formerMemberCanKeepTheirOldShareButCannotBeAddedToAnyNewRole": {
+        "status": "passed"
+      },
+      "app.kitna.core.BookSearchTest.expenseSearchTrimsAndCombinesWordsAcrossFields": {
+        "status": "passed"
+      },
+      "app.kitna.core.BookSearchTest.whitespaceAndUnicodeAreNormalized": {
+        "status": "passed"
+      },
+      "app.kitna.core.BookSearchTest.homeFindsRecordsInsideGroupsAndFriendships": {
+        "status": "passed"
+      },
+      "app.kitna.core.BookSearchTest.deletedRecordsDoNotProduceHiddenGroupOrFriendHits": {
+        "status": "passed"
+      },
+      "app.kitna.core.CategoriesAndAppearanceTest.travelWordsAreWholeWordsAndCaseInsensitive": {
+        "status": "passed"
+      },
+      "app.kitna.core.CategoriesAndAppearanceTest.unknownGroupStyleIsRejectedWithoutChangingBook": {
+        "status": "passed"
+      },
+      "app.kitna.core.CategoriesAndAppearanceTest.specificPhrasesWinAndCommonCategoriesHaveSuggestions": {
+        "status": "passed"
+      },
+      "app.kitna.core.CategoriesAndAppearanceTest.remainingContributionsAreExactAndOverpaymentIsSeparate": {
+        "status": "passed"
+      },
+      "app.kitna.core.CategoriesAndAppearanceTest.oldBooksGainAppearanceDefaultsWithoutChangingFinancialRecords": {
+        "status": "passed"
+      },
+      "app.kitna.core.CategoriesAndAppearanceTest.negativePayerContributionIsRejected": {
+        "status": "passed"
+      },
+      "app.kitna.core.CategoriesAndAppearanceTest.chosenGroupStyleSurvivesSaveRenameAndBackupRoundTrip": {
+        "status": "passed"
+      },
+      "app.kitna.core.DeletionUndoTest.ownAcknowledgedPrefixIsAllowedButForeignAdvancesCannotHideBehindPendingEdits": {
+        "status": "passed"
+      },
+      "app.kitna.core.DeletionUndoTest.sharedOwnDeleteAcknowledgementKeepsUndoGenerationStable": {
+        "status": "passed"
+      },
+      "app.kitna.core.DeletionUndoTest.localRestoreThenDeleteWithIdenticalPayloadInvalidatesOldUndo": {
+        "status": "passed"
+      },
+      "app.kitna.core.DeletionUndoTest.allocatedPaymentUndoChecksEveryPortionBeforeRestoringAny": {
+        "status": "passed"
+      },
+      "app.kitna.core.DeletionUndoTest.repaymentUndoRestoresItsOriginalFinancialEffectAndRejectsRepeat": {
+        "status": "passed"
+      },
+      "app.kitna.core.DeletionUndoTest.undoCannotOverwriteAnExpenseEditedOrRestoredAfterDeletion": {
+        "status": "passed"
+      },
+      "app.kitna.core.DeletionUndoTest.sharedNewerRestoreDeleteGenerationRejectsUndoEvenWithIdenticalPayload": {
+        "status": "passed"
+      },
+      "app.kitna.core.DeletionUndoTest.settlementDeleteUndoKeepsBothDurableCommandsInOrder": {
+        "status": "passed"
+      },
+      "app.kitna.core.DeletionUndoTest.undoHonorsArchivedGroupAndMissingRecordRules": {
+        "status": "passed"
+      },
+      "app.kitna.core.DeletionUndoTest.expenseUndoRestoresExactAllocationsNotesAndBalanceWithoutAnotherExpense": {
+        "status": "passed"
+      },
+      "app.kitna.core.EmailInvitationsTest.sharingIncludesOnlySelectedFriendsEmailsAndKeepsThemOnSnapshotRefresh": {
+        "status": "passed"
+      },
+      "app.kitna.core.EmailInvitationsTest.oldPeopleKeepTheirNamesAndNewEmailsNormalizeWithoutChangingBalances": {
+        "status": "passed"
+      },
+      "app.kitna.core.FriendIdentityTest.verifiedFriendMergePreservesHistoryAndRemotePendingCommands": {
+        "status": "passed"
+      },
+      "app.kitna.core.FriendIdentityTest.mergeCombinesIntegerAllocationsWithoutRoundingAgain": {
+        "status": "passed"
+      },
+      "app.kitna.core.FriendIdentityTest.unclaimedSharedSlotDoesNotEraseAnEstablishedGlobalFriendAccount": {
+        "status": "passed"
+      },
+      "app.kitna.core.FriendIdentityTest.ambiguousRemoteSlotsAndAliasRepaymentsCannotBeSilentlyMerged": {
+        "status": "passed"
+      },
+      "app.kitna.core.FriendSettlementsTest.legacyDuplicateDirectLedgersChooseTheSameExcessTargetAfterReordering": {
+        "status": "passed"
+      },
+      "app.kitna.core.FriendSettlementsTest.randomizedSimplifiedPaymentsPreserveEveryOtherFriendBalance": {
+        "status": "passed"
+      },
+      "app.kitna.core.FriendSettlementsTest.invalidOrReadOnlyPaymentsDoNotProduceAPlan": {
+        "status": "passed"
+      },
+      "app.kitna.core.FriendSettlementsTest.simplifiedThreePersonGroupReducesRequestedFriendEdgeExactly": {
+        "status": "passed"
+      },
+      "app.kitna.core.FriendSettlementsTest.oppositeDebtsStayInTheirGroupsWhileActualNetPaymentSettlesFriendBalance": {
+        "status": "passed"
+      },
+      "app.kitna.core.FriendSettlementsTest.partialAndExcessPaymentsRemainTheActualAmount": {
+        "status": "passed"
+      },
+      "app.kitna.core.FriendSettlementsTest.sameDirectionDebtsArePaidAcrossGroupsAndDirectWithoutExtraCash": {
+        "status": "passed"
+      },
+      "app.kitna.core.FriendSettlementsTest.staleObligationsAndPartialExistingPaymentsAreRejectedBeforeAnyNewPortion": {
+        "status": "passed"
+      },
+      "app.kitna.core.FriendSettlementsTest.allocationOrderIdsAndRetriesAreStableWithoutOverwritingExistingRecords": {
+        "status": "passed"
+      },
+      "app.kitna.core.FriendSettlementsTest.sharedPortionsQueueWithExistingAuthorizationAndExpectedVersions": {
+        "status": "passed"
+      },
+      "app.kitna.core.FriendSettlementsTest.newDirectBalanceIsCreatedAtomicallyAndAnInterruptedSaveCanRetry": {
+        "status": "passed"
+      },
+      "app.kitna.core.SharedBooksTest.signingOutDropsOnlyThatAccountsSharedCacheAndLeavesPrivateRecords": {
+        "status": "passed"
+      },
+      "app.kitna.core.SharedBooksTest.queuedEntityVersionsStaySequentialThroughShareAndAcknowledgedEdits": {
+        "status": "passed"
+      },
+      "app.kitna.core.SharedBooksTest.unauthorisedAccountsMembershipEditsAndCommentImpersonationAreRejected": {
+        "status": "passed"
+      },
+      "app.kitna.core.SharedBooksTest.freshSnapshotsRetainPendingDraftAndItsOriginalConflictVersion": {
+        "status": "passed"
+      },
+      "app.kitna.core.SharedBooksTest.twoAccountsProjectTheirOwnSelfWithoutChangingWhoPaidOrOwes": {
+        "status": "passed"
+      },
+      "app.kitna.core.SharedBooksTest.theSameUuidFriendCanBelongToTwoSharedGroupsWithoutParticipantCollisions": {
+        "status": "passed"
+      },
+      "app.kitna.core.SharedBooksTest.portableBackupsKeepRecordsButNeverRestoreCloudCommands": {
+        "status": "passed"
+      },
+      "app.kitna.core.SharedBooksTest.deleteThenUndoRetainsOrderedDurableCommandsAndVersionChecks": {
+        "status": "passed"
+      },
+      "app.kitna.core.SharedBooksTest.sharingCanonicalizesOnlyTheChosenGroupAndPreservesDatesAllocationsAndHistory": {
+        "status": "passed"
+      },
+      "app.kitna.core.SharedBooksTest.anUnresolvedConflictBlocksAnotherEditAndCorruptIdentityMetadataFailsClosed": {
+        "status": "passed"
+      },
+      "app.kitna.core.SharedProjectionRecoveryTest.staleUnreferencedRosterMetadataIsRebuiltFromTheAuthorizedSnapshot": {
+        "status": "passed"
+      },
+      "app.kitna.core.SharedProjectionRecoveryTest.anUnprojectablePendingParticipantIsRetainedRatherThanDiscardedOrAcknowledged": {
+        "status": "passed"
+      },
+      "app.kitna.core.SharedProjectionRecoveryTest.anUnknownServerParticipantFailsWithARecoverableMessageWithoutChangingCachedDrafts": {
+        "status": "passed"
+      },
+      "app.kitna.core.SharedProjectionRecoveryTest.freshProjectionKeepsInactiveAndJoinedSlotsSeparateEvenForOneAccount": {
+        "status": "passed"
+      },
+      "app.kitna.core.SharedProjectionRecoveryTest.aJoinedAccountCannotOverwriteItsSeparateHistoricalParticipantMapping": {
+        "status": "passed"
+      },
+      "app.kitna.core.SimplifiedWorkflowTest.unorderedSelectionReusesLedgerAndRepaymentsAffectOnlyTheirLedger": {
+        "status": "passed"
+      },
+      "app.kitna.core.SimplifiedWorkflowTest.nameOnlyGroupCanBeCreatedAndKeepsItsIdWhenMembersJoin": {
+        "status": "passed"
+      },
+      "app.kitna.core.SimplifiedWorkflowTest.retryAfterProcessRecreationReusesCommittedNonGroupBillWithoutOverwritingAnEdit": {
+        "status": "passed"
+      },
+      "app.kitna.core.SimplifiedWorkflowTest.invalidNonGroupSaveCannotChangeTheOriginalBook": {
+        "status": "passed"
+      },
+      "app.kitna.core.SimplifiedWorkflowTest.repeatedSaveIsIdempotentAndEditingKeepsHistory": {
+        "status": "passed"
+      },
+      "app.kitna.core.SimplifiedWorkflowTest.twoPersonBillUsesExistingBackwardCompatibleDirectLedger": {
+        "status": "passed"
+      },
+      "app.kitna.core.SimplifiedWorkflowTest.legacyBookLoadsWithContactDefaultsAndKeepsHistoricalAmounts": {
+        "status": "passed"
+      },
+      "app.kitna.core.SimplifiedWorkflowTest.financialInputRejectsOverflowNegativeMalformedAndFractionalPaise": {
+        "status": "passed"
+      },
+      "app.kitna.core.SimplifiedWorkflowTest.outsideGroupBillReconcilesAndDoesNotCreateAVisibleGroup": {
+        "status": "passed"
+      },
+      "app.kitna.core.SimplifiedWorkflowTest.directRepaymentCreatesOneLedgerAtomicallyAndRetriesWithoutDuplicating": {
+        "status": "passed"
+      },
+      "app.kitna.core.SimplifiedWorkflowTest.outsideGroupAndGroupBalancesAreCountedExactlyOnce": {
+        "status": "passed"
+      },
+      "app.kitna.core.SimplifiedWorkflowTest.personalExpensesNeverInflateFriendBalances": {
+        "status": "passed"
+      },
+      "app.kitna.core.TripReportsTest.overBudgetAndUnsetBudgetAreExplicit": {
+        "status": "passed"
+      },
+      "app.kitna.core.TripReportsTest.receiptValidationRejectsUnsafeMissingAndConflictingMetadata": {
+        "status": "passed"
+      },
+      "app.kitna.core.TripReportsTest.everyPersonsTotalsReconcileWithRepaymentsAndNetPositions": {
+        "status": "passed"
+      },
+      "app.kitna.core.TripReportsTest.legacyBudgetsAndPhotosHaveCompatibleDefaultsAndNewHistoryRoundTrips": {
+        "status": "passed"
+      },
+      "app.kitna.core.TripReportsTest.budgetCountsExpenseTotalsWithoutCountingRepaymentsOrOtherGroups": {
+        "status": "passed"
+      },
+      "app.kitna.core.TripReportsTest.editedAndDeletedExpensesImmediatelyChangeBudgetWhileHistoryDoesNot": {
+        "status": "passed"
+      },
+      "app.kitna.core.TripReportsTest.invalidBudgetsAreRejectedBeforeTheyCanReplaceSavedSettings": {
+        "status": "passed"
+      },
+      "app.kitna.core.TripReportsTest.unsimplifiedCyclesAreNotReportedAsSettledDespiteZeroNet": {
+        "status": "passed"
+      },
+      "app.kitna.core.TripReportsTest.textSummaryContainsAuthoritativeGroupTotalsDatesBudgetAndRepayments": {
+        "status": "passed"
+      },
+      "app.kitna.core.TripReportsTest.emptyAndArchivedGroupSummariesRemainReadableAndExcludeDeletedRecords": {
+        "status": "passed"
+      }
+    },
+    "total": 98,
+    "passed": 98
+  }
+}

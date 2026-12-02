@@ -87,16 +87,16 @@ internal fun expenseAllocations(total: Long, people: Set<String>, mode: String, 
     val original = remember(originalJson) { originalJson?.let { Json.decodeFromString<Expense>(it) } }
     val initialContext = existing?.groupId ?: initialGroupId.orEmpty()
     var contextId by rememberSaveable { mutableStateOf(initialContext.takeUnless { it.startsWith("friend:") }.orEmpty()) }
-    val initialMembers = book.groups.find { it.id == initialContext }?.members ?: listOfNotNull("self", initialContext.takeIf { it.startsWith("friend:") }?.removePrefix("friend:"))
+    val initialMembers = book.groups.find { it.id == initialContext }?.let(book::activeMemberIds) ?: listOfNotNull("self", initialContext.takeIf { it.startsWith("friend:") }?.removePrefix("friend:"))
     var companions by rememberSaveable(stateSaver = ExpenseIdsSaver) { mutableStateOf(initialMembers.filter { it != "self" }) }
     var createdPeople by rememberSaveable(stateSaver = ExpensePeopleSaver) { mutableStateOf(emptyList()) }
     val allPeople = (book.people + createdPeople).distinctBy { it.id }
     fun personName(id: String) = allPeople.find { it.id == id }?.name ?: "Unknown person"
     val group = book.groups.find { it.id == contextId }
     val namedGroup = group?.takeUnless { it.kind in setOf("Direct", "Non-group", "Personal") }
-    val link = book.sharedGroups.find { it.groupId == contextId }
-    val inactive = link?.snapshot?.participants.orEmpty().filterNot { it.active }.mapNotNull { p -> link?.people?.entries?.find { it.value == p.id }?.key }.toSet()
-    val members = (group?.members ?: listOf("self") + companions).filter { (existing != null && !duplicate) || it !in inactive }.distinct()
+    val historicalMembers = if (existing != null && !duplicate) existing.payers.keys + existing.shares.keys else emptySet()
+    val members = (group?.let { book.activeMemberIds(it) + historicalMembers } ?: listOf("self") + companions).distinct()
+    val splitTemplate = existing?.takeUnless { duplicate && (it.payers.keys + it.shares.keys).any { id -> id !in members } }
     val expenseId = rememberSaveable { if (duplicate) newId() else existing?.id ?: newId() }
     var description by rememberSaveable { mutableStateOf(existing?.description.orEmpty()) }
     var amount by rememberSaveable { mutableStateOf(existing?.amount?.let(::entryAmount).orEmpty()) }
@@ -105,12 +105,12 @@ internal fun expenseAllocations(total: Long, people: Set<String>, mode: String, 
     var date by rememberSaveable { mutableStateOf(if (duplicate) LocalDate.now().toString() else existing?.date ?: LocalDate.now().toString()) }
     var notes by rememberSaveable { mutableStateOf(existing?.notes.orEmpty()) }
     var photos by rememberSaveable(stateSaver = ExpensePhotosSaver) { mutableStateOf(if (duplicate) emptyList() else existing?.receipts.orEmpty()) }
-    var mode by rememberSaveable { mutableStateOf(existing?.splitMode?.takeIf { it in expenseModes } ?: "Equal") }
-    var payer by rememberSaveable { mutableStateOf(existing?.payers?.keys?.firstOrNull() ?: "self") }
-    var multiple by rememberSaveable { mutableStateOf((existing?.payers?.size ?: 0) > 1) }
-    var paid by rememberSaveable(stateSaver = ExpenseTextMapSaver) { mutableStateOf(existing?.payers?.mapValues { entryAmount(it.value) } ?: emptyMap()) }
-    var participants by rememberSaveable(stateSaver = ExpenseIdsSaver) { mutableStateOf(existing?.shares?.keys?.toList() ?: members) }
-    var values by rememberSaveable(stateSaver = ExpenseTextMapSaver) { mutableStateOf(if (existing == null) emptyMap() else if (mode == "Exact amounts") existing.shares.mapValues { entryAmount(it.value) } else existing.splitWeights.mapValues { if (mode in listOf("Percentages", "Adjustments")) entryAmount(it.value) else it.value.toString() }) }
+    var mode by rememberSaveable { mutableStateOf(splitTemplate?.splitMode?.takeIf { it in expenseModes } ?: "Equal") }
+    var payer by rememberSaveable { mutableStateOf(splitTemplate?.payers?.keys?.firstOrNull() ?: "self") }
+    var multiple by rememberSaveable { mutableStateOf((splitTemplate?.payers?.size ?: 0) > 1) }
+    var paid by rememberSaveable(stateSaver = ExpenseTextMapSaver) { mutableStateOf(splitTemplate?.payers?.mapValues { entryAmount(it.value) } ?: emptyMap()) }
+    var participants by rememberSaveable(stateSaver = ExpenseIdsSaver) { mutableStateOf(splitTemplate?.shares?.keys?.toList() ?: members) }
+    var values by rememberSaveable(stateSaver = ExpenseTextMapSaver) { mutableStateOf(if (splitTemplate == null) emptyMap() else if (mode == "Exact amounts") splitTemplate.shares.mapValues { entryAmount(it.value) } else splitTemplate.splitWeights.mapValues { if (mode in listOf("Percentages", "Adjustments")) entryAmount(it.value) else it.value.toString() }) }
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var newName by rememberSaveable { mutableStateOf("") }
@@ -138,8 +138,7 @@ internal fun expenseAllocations(total: Long, people: Set<String>, mode: String, 
     fun clearProblem(field: String) { if (problemField == field) { problem = null; problemField = null } }
     fun chooseContext(id: String) {
         contextId = id
-        val selected = book.groups.find { it.id == id }?.members ?: (listOf("self") + companions)
-        val active = selected.filter { person -> book.sharedGroups.find { it.groupId == id }?.let { shared -> shared.snapshot?.participants?.find { it.id == shared.people[person] }?.active } != false }
+        val active = book.groups.find { it.id == id }?.let(book::activeMemberIds) ?: (listOf("self") + companions)
         participants = active; payer = "self"; multiple = false; paid = emptyMap(); values = emptyMap(); mode = "Equal"
         clearProblem("participants"); sheet = null; query = ""
     }
@@ -296,11 +295,11 @@ internal fun expenseAllocations(total: Long, people: Set<String>, mode: String, 
                 }
                 "group" -> {
                     ListItem(headlineContent = { Text("No group") }, supportingContent = { Text("Split directly with friends") }, modifier = Modifier.clickable { chooseContext("") })
-                    book.groups.filter { !it.archived && it.kind !in setOf("Direct", "Non-group", "Personal") }.forEach { g -> ListItem(headlineContent = { Text(g.name) }, leadingContent = { Glyph("groups") }, modifier = Modifier.clickable { chooseContext(g.id) }) }
+                    book.groups.filter { !it.deleted && !it.archived && it.kind !in setOf("Direct", "Non-group", "Personal") }.forEach { g -> ListItem(headlineContent = { Text(g.name) }, leadingContent = { Glyph("groups") }, modifier = Modifier.clickable { chooseContext(g.id) }) }
                 }
                 "people" -> {
                     TextField(query, { query = it }, label = { Text("Enter name, email or phone number") }, modifier = Modifier.fillMaxWidth())
-                    allPeople.filter { it.id != "self" && (it.name.contains(query, true) || it.email.contains(query, true) || it.phone.contains(query, true)) }.forEach { p -> Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { toggleFriend(p.id) }, verticalAlignment = Alignment.CenterVertically) { Checkbox(p.id in companions, onCheckedChange = { toggleFriend(p.id) }); Text(p.name) } }
+                    allPeople.filter { it.id != "self" && (book.isFriendVisible(it.id) || it.id in companions || createdPeople.any { person -> person.id == it.id }) && (it.name.contains(query, true) || it.email.contains(query, true) || it.phone.contains(query, true)) }.forEach { p -> Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { toggleFriend(p.id) }, verticalAlignment = Alignment.CenterVertically) { Checkbox(p.id in companions, onCheckedChange = { toggleFriend(p.id) }); Text(p.name) } }
                     TextButton(onClick = { newFriend() }) { Text("Add a new friend") }
                 }
                 "newFriend" -> {

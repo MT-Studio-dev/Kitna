@@ -28,6 +28,7 @@ object BookValidation {
     fun validate(book: Book) {
         require(book.schemaVersion == 1) { "Unsupported backup version." }
         require(book.people.any { it.id == "self" }) { "Backup is missing your profile." }
+        require(book.people.none { it.id == "self" && it.hiddenFromFriends }) { "Your own profile cannot be hidden from Friends." }
         unique(book.people.map { it.id }); unique(book.groups.map { it.id }); unique(book.expenses.map { it.id })
         unique(book.settlements.map { it.id }); unique(book.comments.map { it.id }); unique(book.activity.map { it.id }); unique(book.revisions.map { it.id })
         require(book.people.all { it.name.isNotBlank() && it.name.length <= 100 }) { "Every person needs a name up to 100 characters." }
@@ -55,11 +56,12 @@ object BookValidation {
         book.groups.forEach { g ->
             require(g.name.isNotBlank() && g.name.length <= 100 && g.members.isNotEmpty() && "self" in g.members && g.members.all { it in people }) { "A group has invalid members or a missing name." }
             unique(g.members)
+            require("self" !in g.inactiveMembers && g.members.containsAll(g.inactiveMembers)) { "A group has invalid removed members." }
             require(g.kind in setOf("Group", "Trip", "Home", "Couple", "Friends", "Other", "Direct", "Non-group") && (g.kind != "Direct" || g.members.size == 2)) { "A group has an invalid type." }
             GroupAppearance.validate(g.icon, g.color)
             budget(g.budget)
         }
-        fun validateExpense(expense: Expense) { Accounting.validate(expense, requireNotNull(groups[expense.groupId]) { "An expense references a missing group." }.copy(archived = false)) }
+        fun validateExpense(expense: Expense) { Accounting.validate(expense, requireNotNull(groups[expense.groupId]) { "An expense references a missing group." }.copy(archived = false, deleted = false)) }
         book.expenses.forEach(::validateExpense)
         book.revisions.forEach { revision ->
             require(book.expenses.any { it.id == revision.expense.id && it.groupId == revision.expense.groupId }) { "History references a missing expense." }

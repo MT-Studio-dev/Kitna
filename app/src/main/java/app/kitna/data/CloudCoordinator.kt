@@ -25,7 +25,9 @@ data class CloudUiState(
     val friendConnectionIssues: List<FriendConnectionIssue> = emptyList(),
     val groupInvitations: List<GroupInvitationStatus> = emptyList(),
     val activeChangeIds: Set<String> = emptySet(), val waitingChangeIds: Set<String> = emptySet(),
-    val retryableChangeIds: Set<String> = emptySet(), val inboxLoaded: Boolean = false
+    val retryableChangeIds: Set<String> = emptySet(), val inboxLoaded: Boolean = false,
+    val memberDetailsReady: Boolean = false, val inactiveParticipantsReady: Boolean = false,
+    val groupDeletionReady: Boolean = false
 ) {
     val incomingFriends get() = friendInvitations.filter { it.incoming && invitationIsPending(it.status, it.expiresAt) }
     val incomingGroups get() = groupInvitations.filter { invitationIsPending("pending", it.expiresAt) }
@@ -35,6 +37,8 @@ data class FriendInvitationStatus(val id: String, val name: String, val email: S
 data class FriendIdentityClaim(val invitationId: String, val localPersonId: String, val accountName: String, val email: String, val userId: String)
 data class FriendConnectionIssue(val userId: String, val localPersonId: String, val name: String, val message: String, val invitationId: String? = null)
 data class GroupInvitationStatus(val groupId: String, val name: String, val expiresAt: String = "")
+data class SharedMemberContact(val participantId: String, val email: String? = null, val emailSource: String? = null,
+    val canEditEmail: Boolean = false, val status: String = "local", val expiresAt: String? = null)
 internal fun invitationIsPending(status: String, expiresAt: String, now: Instant = Instant.now()): Boolean = status == "pending" &&
     (expiresAt.isBlank() || runCatching { Instant.parse(expiresAt).isAfter(now) }.getOrDefault(false))
 
@@ -80,7 +84,7 @@ class CloudCoordinator internal constructor(context: Context, private val store:
                 startPolling()
             }
         } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { mutable.update { latest -> latest.copy(message = "The saved account could not be opened securely. Sign in with Google again; your ledger has been kept.") } }
+        catch (failure: Exception) { DiagnosticLog.failure("open_saved_account", failure); mutable.update { latest -> latest.copy(message = "The saved account could not be opened securely. Sign in with Google again; your ledger has been kept.") } }
     }
     suspend fun beginSignIn(): Result<String> = perform { auth.begin() }
     fun receive(uri: Uri) {
@@ -167,7 +171,11 @@ class CloudCoordinator internal constructor(context: Context, private val store:
     private suspend fun syncOnce(): Result<Unit> = perform {
         val status = http.json("POST", "/rest/v1/rpc/kitna_status", body = buildJsonObject {}).jsonObject
         check(status["ready"]?.jsonPrimitive?.booleanOrNull == true) { "Shared-group database setup is incomplete." }
-        mutable.update { latest -> latest.copy(ready = true, invitationsReady = (status["schemaVersion"]?.jsonPrimitive?.intOrNull ?: 1) >= 2, collaborationReady = (status["schemaVersion"]?.jsonPrimitive?.intOrNull ?: 1) >= 3) }
+        val version = status["schemaVersion"]?.jsonPrimitive?.intOrNull ?: 1
+        mutable.update { latest -> latest.copy(ready = true, invitationsReady = version >= 2, collaborationReady = version >= 3,
+            memberDetailsReady = status["memberDetailsReady"]?.jsonPrimitive?.booleanOrNull ?: (version >= 4),
+            inactiveParticipantsReady = status["inactiveParticipantsReady"]?.jsonPrimitive?.booleanOrNull ?: (version >= 4),
+            groupDeletionReady = status["groupDeletionReady"]?.jsonPrimitive?.booleanOrNull == true) }
         if (mutable.value.session != null) syncWork()
     }
     private suspend fun rpc(name: String, body: JsonObject): JsonElement {
@@ -181,6 +189,7 @@ class CloudCoordinator internal constructor(context: Context, private val store:
     suspend fun shareGroup(groupId: String): Result<Unit> = perform {
         val account = checkNotNull(mutable.value.session) { "Sign in with Google first." }
         val current = checkNotNull(store.book.value)
+        require(current.groups.find { it.id == groupId }?.inactiveMembers.orEmpty().isEmpty() || mutable.value.inactiveParticipantsReady) { "Sharing removed member history needs a Kitna service update. Your local group and its history are saved." }
         require(current.groups.find { it.id == groupId }?.members.orEmpty().none { id -> id != "self" && current.people.find { it.id == id }?.email?.isNotBlank() == true } || mutable.value.invitationsReady) { "Apply the v0.6 invitation database update before sharing a group with email invitations. Your local group is saved." }
         store.update { book ->
             saveBeforeSharing(book, groupId)
@@ -348,6 +357,43 @@ class CloudCoordinator internal constructor(context: Context, private val store:
         val result = rpc("kitna_group_code", buildJsonObject { put("p_group_id", link.remoteId) }).jsonObject
         result.getValue("code").jsonPrimitive.content to result.getValue("expiresAt").jsonPrimitive.content
     }
+    suspend fun groupMemberDetails(groupId: String, localPersonId: String): Result<SharedMemberContact> = perform {
+        val link = memberLink(groupId)
+        val remoteId = requireNotNull(link.people[localPersonId]) { "This person is not in the shared group. Sync and try again." }
+        if (mutable.value.memberDetailsReady) {
+            val row = rpc("kitna_member_details", buildJsonObject { put("p_group_id", link.remoteId); put("p_participant_id", remoteId) }).jsonObject
+            SharedMemberContact(row["participantId"]?.jsonPrimitive?.contentOrNull ?: remoteId,
+                row["email"]?.jsonPrimitive?.contentOrNull, row["emailSource"]?.jsonPrimitive?.contentOrNull,
+                row["canEditEmail"]?.jsonPrimitive?.booleanOrNull == true, row["status"]?.jsonPrimitive?.contentOrNull ?: "local",
+                row["expiresAt"]?.jsonPrimitive?.contentOrNull)
+        } else {
+            // Protocol 3 intentionally exposes no other account's email. Keep
+            // existing owner invitations usable without inventing private data.
+            val snapshot = requireNotNull(link.snapshot) { "Sync this group before opening its member details." }
+            val person = requireNotNull(snapshot.participants.find { it.id == remoteId }) { "This member is no longer available. Sync and try again." }
+            val ownEmail = mutable.value.session?.takeIf { it.id == person.userId && remoteId == link.myParticipantId }?.email?.takeIf { it.isNotBlank() }
+            SharedMemberContact(remoteId, email = ownEmail, emailSource = ownEmail?.let { "account" }, canEditEmail = mutable.value.invitationsReady && snapshot.group.ownerId == link.accountId &&
+                person.userId == null && person.active && !snapshot.group.archived,
+                status = when { !person.active -> "left"; person.userId != null -> "joined"; else -> "local" })
+        }
+    }
+    suspend fun memberDetails(groupId: String, localPersonId: String): Result<SharedMemberContact> = groupMemberDetails(groupId, localPersonId)
+    suspend fun saveGroupMemberEmail(groupId: String, localPersonId: String, email: String): Result<Unit> = perform {
+        val address = EmailAddress.normalize(email).also { require(it.isNotBlank()) { "Enter your friend's Google email." } }
+        val link = memberLink(groupId)
+        val snapshot = requireNotNull(link.snapshot) { "Sync this group before changing its member invitation." }
+        require(snapshot.group.ownerId == link.accountId) { "Only the group owner can change member invitations." }
+        require(!snapshot.group.archived) { "Restore this group before changing member invitations." }
+        val remoteId = requireNotNull(link.people[localPersonId]) { "This person is not in the shared group. Sync and try again." }
+        val person = requireNotNull(snapshot.participants.find { it.id == remoteId }) { "This member is no longer available. Sync and try again." }
+        require(person.active && person.userId == null) { "Only an active person without a linked account can receive a different email invitation." }
+        require(mutable.value.invitationsReady) { "Member email invitations need a Kitna service update. Your records are saved." }
+        require(store.book.value?.pendingChanges?.none { it.groupId == groupId } == true) { "Sync or discard pending changes before changing a member invitation." }
+        val updated = rpc("kitna_invite_email", buildJsonObject {
+            put("p_group_id", link.remoteId); put("p_participant_id", remoteId); put("p_name", person.name); put("p_email", address)
+        })
+        apply(json.decodeFromJsonElement(updated))
+    }
     suspend fun inviteEmail(groupId: String, localPersonId: String?, name: String, email: String): Result<Unit> = perform {
         require(mutable.value.invitationsReady) { "Email invitations need the v0.6 database update. Sync again after applying it." }
         val cleanEmail = EmailAddress.normalize(email)
@@ -381,7 +427,9 @@ class CloudCoordinator internal constructor(context: Context, private val store:
     }
     suspend fun removeMember(groupId: String, localPersonId: String): Result<Unit> = perform {
         val link = memberLink(groupId)
-        val snapshot = rpc("kitna_remove_member", buildJsonObject { put("p_group_id", link.remoteId); put("p_participant_id", link.people.getValue(localPersonId)) })
+        require(store.book.value?.pendingChanges?.none { it.groupId == groupId } == true) { "Sync or discard pending changes before removing a member." }
+        val remoteId = requireNotNull(link.people[localPersonId]) { "This person is not in the shared group. Sync and try again." }
+        val snapshot = rpc("kitna_remove_member", buildJsonObject { put("p_group_id", link.remoteId); put("p_participant_id", remoteId) })
         apply(json.decodeFromJsonElement(snapshot))
     }
     suspend fun revokeInvites(groupId: String): Result<Unit> = perform {
@@ -399,18 +447,35 @@ class CloudCoordinator internal constructor(context: Context, private val store:
             SharedBooks.withoutSharedCache(book.copy(sharedGroups = listOf(link)), link.accountId).copy(sharedGroups = others)
         }
     }
+    suspend fun setGroupDeleted(groupId: String, deleted: Boolean): Result<Unit> = perform {
+        val link = memberLink(groupId)
+        require(mutable.value.groupDeletionReady) { "Shared group deletion needs a Kitna service update. This group has not been deleted. You can still leave or archive it." }
+        val snapshot = requireNotNull(link.snapshot) { "Sync this group before changing its deletion status." }
+        require(snapshot.group.ownerId == mutable.value.session?.id) { "Only the group owner can delete or restore a shared group." }
+        require(store.book.value?.pendingChanges?.none { it.groupId == groupId } == true) { "Sync or discard this group's pending changes before deleting or restoring it." }
+        val result = rpc("kitna_set_group_deleted", buildJsonObject {
+            put("p_command_id", newId()); put("p_group_id", link.remoteId)
+            put("p_expected_version", snapshot.group.version)
+            put("p_expected_revision", snapshot.revision); put("p_deleted", deleted)
+        })
+        apply(json.decodeFromJsonElement(result))
+        if (deleted) notifications.cancelGroup(link.accountId, groupId)
+    }
     private fun memberLink(groupId: String): SharedGroupLink {
         val account = checkNotNull(mutable.value.session) { "Sign in with Google first." }
         return checkNotNull(store.book.value?.sharedGroups?.find { it.groupId == groupId && it.accountId == account.id && !it.revoked }) { "This account cannot access the shared group." }
     }
     private suspend fun syncWork() {
         val account = checkNotNull(mutable.value.session)
+        var projectionFailure: SharedMappingFailure? = null
+        val failedProjections = mutableSetOf<String>()
         if (mutable.value.collaborationReady) { refreshFriends(); refreshGroupInvitations(); mutable.update { latest -> latest.copy(inboxLoaded = true) } }
         val pending = store.book.value?.pendingChanges.orEmpty().filter { it.accountId == account.id && it.error == null }
-        syncRequestMutex.withLock { capturedChangeIds = pending.map { it.id }.toSet() }
+        syncRequestMutex.withLock { capturedChangeIds = pending.filter { change -> store.book.value?.sharedGroups?.find { it.groupId == change.groupId }?.needsRefresh != true }.map { it.id }.toSet() }
         for (change in pending) {
             if (store.book.value?.pendingChanges?.find { it.id == change.id }?.error != null) continue
             val link = store.book.value?.sharedGroups?.find { it.groupId == change.groupId && it.accountId == account.id } ?: continue
+            if (link.needsRefresh || change.groupId in failedProjections) continue
             mutable.update { latest -> latest.copy(activeChangeIds = setOf(change.id), waitingChangeIds = latest.waitingChangeIds - change.id, retryableChangeIds = latest.retryableChangeIds - change.id) }
             try {
                 val result: JsonElement
@@ -418,6 +483,7 @@ class CloudCoordinator internal constructor(context: Context, private val store:
                     val photosToUpload = photos(requireNotNull(store.book.value), link.groupId)
                     withContext(Dispatchers.IO) { ReceiptStore.withFileLock { photosToUpload.forEach { receipts.verify(it) } } }
                     val payload = json.parseToJsonElement(change.payload).jsonObject
+                    require(mutable.value.inactiveParticipantsReady || payload["p_participants"]?.jsonArray.orEmpty().none { it.jsonObject["inactive"]?.jsonPrimitive?.booleanOrNull == true }) { "Sharing removed member history needs a Kitna service update. Your queued group is saved on this device." }
                     result = rpc("kitna_share_group", JsonObject(payload + ("p_command_id" to JsonPrimitive(change.id))))
                     apply(json.decodeFromJsonElement(result))
                     // The group must exist before membership-scoped receipt uploads.
@@ -436,6 +502,10 @@ class CloudCoordinator internal constructor(context: Context, private val store:
                 }
                 apply(json.decodeFromJsonElement(result), change.id)
             } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: SharedMappingFailure) {
+                projectionFailure = failure
+                failedProjections += change.groupId
+            }
             catch (failure: CloudFailure) {
                 if (failure.code == "40001" || failure.status == 403 || failure.code == "22023") {
                     store.update { book -> book.copy(pendingChanges = book.pendingChanges.map {
@@ -445,11 +515,18 @@ class CloudCoordinator internal constructor(context: Context, private val store:
                 } else throw failure
             } finally { mutable.update { latest -> latest.copy(activeChangeIds = emptySet()) } }
         }
-        val known = store.book.value?.sharedGroups.orEmpty().filter { it.accountId == account.id && it.snapshot != null }
+        val known = store.book.value?.sharedGroups.orEmpty().filter { it.accountId == account.id && it.snapshot != null && !it.needsRefresh }
             .associate { it.remoteId to JsonPrimitive(it.snapshot!!.revision) }
         val update = rpc("kitna_sync", buildJsonObject { put("p_revisions", JsonObject(known)) }).jsonObject
         val snapshots = update.getValue("groups").jsonArray.map { json.decodeFromJsonElement<SharedSnapshot>(it) }
-        snapshots.forEach { snapshot -> apply(snapshot); downloadPhotos(snapshot) }
+        snapshots.forEach { snapshot ->
+            val refreshing = store.book.value?.sharedGroups?.find { it.accountId == account.id && it.remoteId == snapshot.group.id }?.needsRefresh == true
+            try {
+                apply(snapshot); downloadPhotos(snapshot)
+                if (refreshing) syncRequestMutex.withLock { followUpRequested = true }
+            }
+            catch (failure: SharedMappingFailure) { projectionFailure = failure }
+        }
         val active = update.getValue("memberGroupIds").jsonArray.map { it.jsonPrimitive.content }.toSet()
         store.book.value?.sharedGroups.orEmpty().filter { it.accountId == account.id && it.remoteId !in active }.forEach { notifications.cancelGroup(account.id, it.groupId) }
         store.update { book -> book.copy(sharedGroups = book.sharedGroups.map {
@@ -457,6 +534,7 @@ class CloudCoordinator internal constructor(context: Context, private val store:
         }) }
         // Retry receipt downloads even if the group's metadata revision is unchanged.
         store.book.value?.sharedGroups.orEmpty().filter { it.accountId == account.id && !it.revoked }.mapNotNull { it.snapshot }.forEach { downloadPhotos(it) }
+        projectionFailure?.let { throw it }
         val pendingIds = store.book.value?.pendingChanges.orEmpty().map { it.id }.toSet()
         mutable.update { latest -> latest.copy(ready = true, lastSync = System.currentTimeMillis(), waitingChangeIds = latest.waitingChangeIds.intersect(pendingIds), retryableChangeIds = latest.retryableChangeIds.intersect(pendingIds)) }
     }
@@ -468,9 +546,16 @@ class CloudCoordinator internal constructor(context: Context, private val store:
         // and the retryable command, including when the server already committed.
         downloadPhotos(snapshot)
         var previous: SharedSnapshot? = null
-        store.update { book ->
-            previous = book.sharedGroups.find { it.accountId == id && it.remoteId == snapshot.group.id }?.snapshot
-            SharedBooks.applySnapshot(book, snapshot, id, acknowledged)
+        try {
+            store.update { book ->
+                previous = book.sharedGroups.find { it.accountId == id && it.remoteId == snapshot.group.id }?.snapshot
+                SharedBooks.applySnapshot(book, snapshot, id, acknowledged)
+            }
+        } catch (failure: SharedMappingFailure) {
+            store.update { book -> book.copy(sharedGroups = book.sharedGroups.map { link ->
+                if (link.accountId == id && link.remoteId == snapshot.group.id) link.copy(needsRefresh = true) else link
+            }) }
+            throw failure
         }
         store.book.value?.sharedGroups?.find { it.accountId == id && it.remoteId == snapshot.group.id }?.let { notifications.onAcceptedSnapshot(id, it.groupId, snapshot, previous) }
     }
@@ -525,6 +610,7 @@ class CloudCoordinator internal constructor(context: Context, private val store:
         try { Result.success(withContext(Dispatchers.IO) { action() }) }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) {
+            DiagnosticLog.failure("shared_group_request", failure)
             val pending = store.book.value?.pendingChanges.orEmpty().filter { it.accountId == mutable.value.session?.id && it.error == null }.map { it.id }.toSet()
             if (failure is java.io.IOException) mutable.update { latest -> latest.copy(waitingChangeIds = latest.waitingChangeIds + pending, retryableChangeIds = latest.retryableChangeIds + pending) }
             else if (failure is CloudFailure && (failure.status == 429 || failure.status >= 500)) mutable.update { latest -> latest.copy(retryableChangeIds = latest.retryableChangeIds + pending) }

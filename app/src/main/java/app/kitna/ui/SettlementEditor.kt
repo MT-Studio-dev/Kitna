@@ -74,7 +74,7 @@ private fun repaymentSuggestion(book: Book, group: Group?, friendId: String?, fr
     val originalJson by rememberSaveable { mutableStateOf<String?>(existing?.let { Json.encodeToString(it) }) }
     val original = remember(originalJson) { originalJson?.let { Json.decodeFromString<Settlement>(it) } }
     val id = rememberSaveable { existing?.id ?: newId() }
-    val options = book.groups.filter { !it.archived || it.id == original?.groupId }
+    val options = book.groups.filter { !it.deleted && (!it.archived || it.id == original?.groupId) }
     val initial = original?.groupId ?: initialGroupId ?: options.firstOrNull { g -> Accounting.transfers(book, g.id).any { it.from == "self" || it.to == "self" } }?.id ?: options.firstOrNull()?.id ?: book.people.firstOrNull { it.id != "self" }?.let { "friend:${it.id}" }.orEmpty()
     var contextId by rememberSaveable { mutableStateOf(initial) }
     val friendId = contextId.takeIf { original == null && it.startsWith("friend:") }?.removePrefix("friend:")?.takeIf { selected -> book.people.any { it.id == selected && it.id != "self" } }
@@ -224,7 +224,7 @@ private fun repaymentSuggestion(book: Book, group: Group?, friendId: String?, fr
                     "context" -> {
                         TextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Search friends and groups") }, singleLine = true)
                         options.filter { !it.isNonGroup && it.name.contains(query, true) }.forEach { selected -> ListItem(headlineContent = { Text(selected.name) }, leadingContent = { Glyph("groups") }, modifier = Modifier.clickable { chooseContext(selected.id) }) }
-                        book.people.filter { it.id != "self" && (it.name.contains(query, true) || it.email.contains(query, true) || it.phone.contains(query, true)) }.forEach { person -> ListItem(headlineContent = { Text(person.name) }, leadingContent = { Avatar(person.name, size = 36) }, modifier = Modifier.clickable { chooseContext("friend:${person.id}") }) }
+                        book.visibleFriends().filter { it.name.contains(query, true) || it.email.contains(query, true) || it.phone.contains(query, true) }.forEach { person -> ListItem(headlineContent = { Text(person.name) }, leadingContent = { Avatar(person.name, size = 36) }, modifier = Modifier.clickable { chooseContext("friend:${person.id}") }) }
                     }
                     "details" -> {
                         Text("Payment method", style = MaterialTheme.typography.labelLarge)

@@ -25,7 +25,7 @@ object FriendSettlements {
     private fun sum(values: Iterable<Long>) = values.fold(0L, Math::addExact)
     fun basis(book: Book, friendId: String): List<FriendLedgerPosition> {
         require(friendId != "self" && book.people.any { it.id == friendId }) { "Choose a friend." }
-        return book.groups.filter { "self" in it.members && friendId in it.members }.sortedBy { it.id }.map { group ->
+        return book.groups.filter { !it.deleted && "self" in it.members && friendId in it.members }.sortedBy { it.id }.map { group ->
             val amount = sum(Accounting.transfers(book, group.id).mapNotNull { transfer ->
                 when { transfer.from == friendId && transfer.to == "self" -> transfer.amount; transfer.from == "self" && transfer.to == friendId -> Math.negateExact(transfer.amount); else -> null }
             })
@@ -41,6 +41,7 @@ object FriendSettlements {
     private fun writable(book: Book, groupId: String) {
         val group = requireNotNull(book.groups.find { it.id == groupId }) { "A payment group no longer exists. Review the updated balances." }
         val shared = book.sharedGroups.find { it.groupId == groupId }
+        require(!group.deleted) { "Restore ${group.name} before recording a payment." }
         require(!group.archived || (group.kind == "Direct" && shared == null)) { "Restore ${group.name} before recording its part of this payment." }
         require(shared?.revoked != true) { "${group.name} is read-only. Its balance cannot be changed by this payment." }
         require(book.pendingChanges.none { it.groupId == groupId && it.error != null }) { "Resolve the pending change in ${group.name} before recording this payment." }
@@ -61,7 +62,7 @@ object FriendSettlements {
             remaining = Math.subtractExact(remaining, portion)
         }
         if (remaining > 0) {
-            val direct = book.groups.filter { it.kind == "Direct" && it.members.toSet() == setOf("self", friendId) }.minByOrNull { it.id }
+            val direct = book.groups.filter { !it.deleted && it.kind == "Direct" && it.members.toSet() == setOf("self", friendId) }.minByOrNull { it.id }
             if (direct != null) writable(book, direct.id)
             val target = direct?.id ?: directMarker(friendId)
             amounts[target] = Math.addExact(amounts[target] ?: 0L, remaining)
@@ -79,7 +80,7 @@ object FriendSettlements {
         return FriendSettlementPlan(payment.copy(reference = payment.reference.trim()), friendId, positions, records)
     }
     private fun sameSavedRecord(book: Book, expected: Settlement, saved: Settlement, friendId: String): Boolean {
-        val target = if (expected.groupId == directMarker(friendId)) book.groups.firstOrNull { it.id == saved.groupId && it.kind == "Direct" && it.members.toSet() == setOf("self", friendId) }?.id ?: return false else expected.groupId
+        val target = if (expected.groupId == directMarker(friendId)) book.groups.firstOrNull { !it.deleted && it.id == saved.groupId && it.kind == "Direct" && it.members.toSet() == setOf("self", friendId) }?.id ?: return false else expected.groupId
         return expected.copy(groupId = target) == saved
     }
     /** All portions and all outbox commands are subsequently persisted by one ViewModel mutation. */

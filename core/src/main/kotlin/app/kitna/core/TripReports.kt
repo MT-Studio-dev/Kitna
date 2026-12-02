@@ -13,7 +13,7 @@ data class TripPersonTotal(
 )
 
 object TripReports {
-    private fun group(book: Book, groupId: String) = book.groups.firstOrNull { it.id == groupId }
+    private fun group(book: Book, groupId: String) = book.groups.firstOrNull { it.id == groupId && !it.deleted }
         ?: throw IllegalArgumentException("Group no longer exists.")
     private fun sum(values: Iterable<Long>): Long = values.fold(0L, Math::addExact)
     private fun expenses(book: Book, groupId: String) = book.expenses.filter { it.groupId == groupId && !it.deleted }

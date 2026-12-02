@@ -2,6 +2,9 @@ package app.kitna.core
 
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -54,7 +57,50 @@ class BookActionsTest {
         val book = checked(BookActions.saveExpense(initial(), expense()))
         rejected { BookActions.saveGroup(book, group.copy(members = listOf("self", "b"))) }
         rejected { BookActions.deletePerson(book, "self") }
-        rejected { BookActions.deleteGroup(book, "g") }
+        assertTrue(checked(BookActions.deleteGroup(book, "g")).groups.single().deleted)
+    }
+    @Test fun removingMemberPreservesHistoryAndBalanceAndReaddingReusesTheirIdentity() {
+        val before = BookActions.comment(BookActions.saveExpense(initial(), expense()), "e", "Keep this", "b")
+        val after = checked(BookActions.removeLocalGroupMember(before, "g", "b"))
+        assertEquals(listOf("self", "c"), after.activeMemberIds(after.groups.single()))
+        assertEquals(before.people, after.people)
+        assertEquals(before.expenses, after.expenses)
+        assertEquals(before.comments, after.comments)
+        assertEquals(Accounting.balances(before, "g"), Accounting.balances(after, "g"))
+        assertEquals(after, BookActions.removeLocalGroupMember(after, "g", "b"))
+        assertEquals(after, checked(Json.decodeFromString<Book>(Json.encodeToString(after))))
+        val repaid = checked(BookActions.saveSettlement(after, Settlement(groupId = "g", from = "b", to = "self", amount = 300)))
+        assertEquals(0L, Accounting.balances(repaid, "g").getValue("b"))
+        val restored = checked(BookActions.addLocalGroupMembers(repaid, "g", setOf("b")))
+        assertEquals(group.members, restored.activeMemberIds(restored.groups.single()))
+    }
+
+    @Test fun formerMemberCanKeepTheirOldShareButCannotBeAddedToAnyNewRole() {
+        val before = BookActions.saveExpense(initial(), expense())
+        val after = BookActions.removeLocalGroupMember(before, "g", "b")
+        val old = after.expenses.single()
+        val edited = checked(BookActions.saveExpense(after, old.copy(description = "Edited historical bill")))
+        assertEquals(old, edited.revisions.single().expense)
+        rejected { BookActions.saveExpense(edited, expense(id = "new")) }
+        rejected { BookActions.saveExpense(edited, old.copy(payers = mapOf("b" to 900))) }
+        rejected { BookActions.removeLocalGroupMember(edited, "g", "self") }
+        rejected { BookActions.comment(edited, "e", "New comment", "b") }
+    }
+
+    @Test fun localMemberEmailIsValidatedAndSharingRemovedHistoryOmitsTheAddress() {
+        val changed = checked(BookActions.saveLocalGroupMemberEmail(initial(), "g", "b", " Bob@Example.org "))
+        assertEquals("bob@example.org", changed.people.first { it.id == "b" }.email)
+        rejected { BookActions.saveLocalGroupMemberEmail(changed, "g", "b", "bad email") }
+        rejected { BookActions.saveLocalGroupMemberEmail(changed, "g", "c", "bob@example.org") }
+        val history = BookActions.saveExpense(changed, expense())
+        val removed = BookActions.removeLocalGroupMember(history, "g", "b")
+        rejected { BookActions.saveLocalGroupMemberEmail(removed, "g", "b", "other@example.org") }
+        val share = SharedBooks.prepareShare(removed, "g", newId()).pendingChanges.single()
+        val draft = Json.parseToJsonElement(share.payload).jsonObject
+        val bob = draft.getValue("p_participants").jsonArray.map { it.jsonObject }.single { it["name"]?.jsonPrimitive?.content == "Bob" }
+        assertEquals("true", bob.getValue("inactive").jsonPrimitive.content)
+        assertFalse("email" in bob)
+        assertEquals(1, draft.getValue("p_records").jsonArray.count { it.jsonObject["kind"]?.jsonPrimitive?.content == "expense" })
     }
     @Test fun archivedGroupsCannotBeMutatedAndCyclesCannotBeSilentlyArchived() {
         val expenseBook = checked(BookActions.saveExpense(initial(), expense()))
@@ -86,8 +132,10 @@ class BookActionsTest {
         val bare = Book(people = listOf(Person("self", "Me"), Person("b", "Bob")))
         val (withEmptyDirect, _) = BookActions.directGroup(bare, "b")
         val deleted = checked(BookActions.deletePerson(withEmptyDirect, "b"))
-        assertTrue(deleted.groups.isEmpty())
-        assertEquals(listOf("self"), deleted.people.map { it.id })
+        assertEquals(withEmptyDirect.groups, deleted.groups)
+        assertEquals(listOf("self", "b"), deleted.people.map { it.id })
+        assertTrue(deleted.people.last().hiddenFromFriends)
+        assertTrue(deleted.visibleFriends().isEmpty())
     }
     @Test fun retryingStableIdsDoesNotDuplicateRecordsOrAuditEntries() {
         val person = Person("new-person", "Dana")

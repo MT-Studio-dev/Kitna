@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.Role
@@ -145,7 +146,7 @@ private val EditorIdsSaver = Saver<List<String>, ArrayList<String>>(save = { Arr
     }
 }
 
-@Composable fun PersonEditor(book: Book, existing: Person?, vm: KitnaViewModel, onClose: () -> Unit) {
+@Composable fun PersonEditor(book: Book, existing: Person?, vm: KitnaViewModel, onRemoved: (() -> Unit)? = null, onRestored: (() -> Unit)? = null, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val personId = rememberSaveable { existing?.id ?: newId() }
     var name by rememberSaveable { mutableStateOf(existing?.name.orEmpty()) }
@@ -162,15 +163,27 @@ private val EditorIdsSaver = Saver<List<String>, ArrayList<String>>(save = { Arr
         EditField(name, { name = it }, if (existing?.id == "self") "Your name" else "Friend's name")
         if (existing?.id != "self") OutlinedTextField(email, { email = it }, label = { Text("Friend's Google email (optional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), singleLine = true, modifier = Modifier.fillMaxWidth())
         Text("A name is all you need to track expenses. Add an email later when you want to invite them.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
-        if (existing != null && existing.id != "self") TextButton(onClick = { remove = true }, enabled = !busy) { Text("Delete friend", color = MaterialTheme.colorScheme.error) }
+        if (existing != null && existing.id != "self") {
+            if (existing.hiddenFromFriends) OutlinedButton(onClick = {
+                scope.launch { localBusy = true; error = null; vm.restorePerson(existing.id).onSuccess { (onRestored ?: onClose)() }.onFailure { error = it.message }; localBusy = false }
+            }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Add back to friends") }
+            else TextButton(onClick = { remove = true }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Remove from friends list", color = MaterialTheme.colorScheme.error) }
+        }
     }
-    if (remove) AlertDialog(onDismissRequest = { remove = false }, title = { Text("Delete ${existing?.name}?") }, text = { Text("Friends referenced by groups or financial history cannot be deleted. Rename them instead to preserve your records.") }, confirmButton = { TextButton(onClick = {
-        remove = false; scope.launch { localBusy = true; vm.deletePerson(existing!!.id).onSuccess { onClose() }.onFailure { error = it.message }; localBusy = false }
-    }) { Text("Delete") } }, dismissButton = { TextButton(onClick = { remove = false }) { Text("Cancel") } })
+    if (remove && existing != null) {
+        val problem = BookActions.friendRemovalProblem(book, existing.id)
+        AlertDialog(onDismissRequest = { if (!busy) remove = false }, title = { Text(if (problem == null) "Remove ${existing.name} from friends?" else "Settle up before removing ${existing.name}") }, text = { Text(problem ?: "They will leave your Friends list on this phone. Your shared groups, expenses and repayment history stay intact. You can add them back later.") }, confirmButton = {
+            if (problem == null) TextButton(onClick = {
+                scope.launch { localBusy = true; error = null; vm.deletePerson(existing.id).onSuccess { remove = false; (onRemoved ?: onClose)() }.onFailure { error = it.message; remove = false }; localBusy = false }
+            }, enabled = !busy) { Text("Remove friend", color = MaterialTheme.colorScheme.error) }
+            else TextButton({ remove = false }) { Text("OK") }
+        }, dismissButton = { if (problem == null) TextButton({ remove = false }, enabled = !busy) { Text("Cancel") } })
+    }
 }
 
 @Composable fun GroupEditor(book: Book, existing: Group?, vm: KitnaViewModel, onCreated: ((String, Boolean) -> Unit)? = null, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
     val sharedGroup = existing != null && book.sharedGroups.any { it.groupId == existing.id }
     val originalJson by rememberSaveable { mutableStateOf<String?>(existing?.let { Json.encodeToString(it) }) }
     val originalGroup = remember(originalJson) { originalJson?.let { Json.decodeFromString<Group>(it) } }
@@ -187,7 +200,9 @@ private val EditorIdsSaver = Saver<List<String>, ArrayList<String>>(save = { Arr
     var pickerColour by rememberSaveable { mutableStateOf(colour) }
     var newFriendName by rememberSaveable { mutableStateOf("") }
     var newFriendEmail by rememberSaveable { mutableStateOf("") }
-    var membersOpen by rememberSaveable { mutableStateOf(existing != null) }
+    var newFriendWithoutEmail by rememberSaveable { mutableStateOf(false) }
+    var memberEmailId by rememberSaveable { mutableStateOf<String?>(null) }
+    var membersOpen by rememberSaveable { mutableStateOf(false) }
     var optionsOpen by rememberSaveable { mutableStateOf(existing != null) }
     var newFriendId by rememberSaveable { mutableStateOf(newId()) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -202,7 +217,7 @@ private val EditorIdsSaver = Saver<List<String>, ArrayList<String>>(save = { Arr
             runCatching {
                 val budget = budgetInput.takeIf { it.isNotBlank() }?.let { Accounting.money(it) }
                 require(budget == null || budget > 0) { "Enter a positive budget, or leave it blank." }
-                vm.saveGroup(Group(id = groupId, name = name.trim(), members = members.distinct(), archived = existing?.archived ?: false, kind = kind, simplifyDebts = simplify, icon = icon, color = colour, budget = budget), original = originalGroup).getOrThrow()
+                vm.saveGroup(Group(id = groupId, name = name.trim(), members = members.distinct(), archived = existing?.archived ?: false, kind = kind, simplifyDebts = simplify, icon = icon, color = colour, budget = budget, inactiveMembers = originalGroup?.inactiveMembers.orEmpty()), original = originalGroup).getOrThrow()
             }.onSuccess { if (existing == null && onCreated != null) onCreated(groupId, false) else onClose() }.onFailure { error = it.message ?: "Could not save group." }
             localBusy = false
         }
@@ -215,29 +230,37 @@ private val EditorIdsSaver = Saver<List<String>, ArrayList<String>>(save = { Arr
             }
             EditChoice("Group type (optional)", listOf("Group" to "Other", "Trip" to "Trip", "Home" to "Home", "Couple" to "Couple", "Friends" to "Friends"), kind, { kind = it })
         }
-        TextButton(onClick = { membersOpen = !membersOpen }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Glyph("groups", color = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(12.dp))
-            Text(if (membersOpen) "Hide members" else "Add members · ${members.size} selected")
-        }
-        if (existing == null) Text("You can add friends and share an invitation after creating the group.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (membersOpen) EditSection("Members", subtitle = if (sharedGroup) "Use invitations in Shared groups to connect another person's account. Existing participants stay with the group's history." else "Keep people with existing expenses in the group to preserve its history.") {
-            book.people.filter { if (sharedGroup) it.id in members else existing?.kind != "Direct" || it.id in members }.forEach { person -> PersonToggle(person.name, person.id in members, enabled = !sharedGroup && person.id != "self" && existing?.kind != "Direct", onChange = { checked -> if (!sharedGroup && person.id != "self" && existing?.kind != "Direct") members = if (checked) members + person.id else members - person.id }) }
-            if (existing?.kind != "Direct" && !sharedGroup) {
-                HorizontalDivider()
-                if (book.people.size < 2) Text("You can add someone now or invite friends later.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
-                EditField(newFriendName, { newFriendName = it }, "New friend's name")
-                OutlinedTextField(newFriendEmail, { newFriendEmail = it }, label = { Text("Friend's Google email (optional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedButton(onClick = {
-                    scope.launch {
-                        localBusy = true; error = null
-                        vm.savePerson(Person(id = newFriendId, name = newFriendName, email = newFriendEmail)).onSuccess {
-                            members = (members + newFriendId).distinct()
-                            newFriendName = ""; newFriendEmail = ""; newFriendId = newId()
-                        }.onFailure { error = it.message }
-                        localBusy = false
-                    }
-                }, enabled = newFriendName.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth()) { Text("Add friend to group") }
+        if (existing == null) {
+            TextButton(onClick = { membersOpen = !membersOpen }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Glyph("groups", color = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(12.dp))
+                Text(if (membersOpen) "Hide members" else "Add members · ${members.size} selected")
             }
+            Text("You can add friends and share an invitation after creating the group.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (existing == null && membersOpen) EditSection("Members") {
+            Text("Add an email for each member, or explicitly choose Add without email.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            book.people.filter { it.id == "self" || book.isFriendVisible(it.id) || it.id in members }.forEach { person -> PersonToggle(person.name, person.id in members, enabled = person.id != "self" && !busy, onChange = { checked ->
+                if (person.id != "self") {
+                    if (!checked) members = members - person.id
+                    else if (person.email.isBlank()) { focus.clearFocus(); memberEmailId = person.id }
+                    else members = (members + person.id).distinct()
+                }
+            }) }
+            HorizontalDivider()
+            if (book.people.size < 2) Text("You can add someone now or invite friends later.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+            EditField(newFriendName, { newFriendName = it }, "New friend's name")
+            OutlinedTextField(newFriendEmail, { newFriendEmail = it }, label = { Text(if (newFriendWithoutEmail) "Email (optional)" else "Email address") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), singleLine = true, modifier = Modifier.fillMaxWidth())
+            TextButton({ newFriendWithoutEmail = !newFriendWithoutEmail }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !busy) { Text(if (newFriendWithoutEmail) "Use an email instead" else "Add without email") }
+            OutlinedButton(onClick = {
+                scope.launch {
+                    localBusy = true; error = null
+                    vm.savePerson(Person(id = newFriendId, name = newFriendName, email = newFriendEmail)).onSuccess {
+                        members = (members + newFriendId).distinct()
+                        newFriendName = ""; newFriendEmail = ""; newFriendWithoutEmail = false; newFriendId = newId()
+                    }.onFailure { error = it.message }
+                    localBusy = false
+                }
+            }, enabled = newFriendName.isNotBlank() && (newFriendWithoutEmail || newFriendEmail.isNotBlank()) && !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Add friend to group") }
         }
         TextButton(onClick = { optionsOpen = !optionsOpen }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (optionsOpen) "Hide more options" else "More options") }
         if (optionsOpen) {
@@ -249,9 +272,13 @@ private val EditorIdsSaver = Saver<List<String>, ArrayList<String>>(save = { Arr
         }
         if (existing != null) {
             OutlinedButton(onClick = { confirm = "archive" }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(if (existing.archived) "Restore group" else "Archive group") }
-            if (!sharedGroup) TextButton(onClick = { confirm = "delete" }, enabled = !busy) { Text("Delete empty group", color = MaterialTheme.colorScheme.error) }
         }
     }
+    memberEmailId?.let { id -> book.people.find { it.id == id }?.let { person ->
+        GroupMemberEmailPrompt(person, busy, onDismiss = { memberEmailId = null },
+            onSaveEmail = { address -> vm.savePerson(person.copy(email = address)) },
+            onSelected = { members = (members + person.id).distinct(); memberEmailId = null })
+    } }
     if (appearanceOpen) AlertDialog(
         onDismissRequest = { appearanceOpen = false },
         title = { Text("Group appearance") },
@@ -304,9 +331,9 @@ private val EditorIdsSaver = Saver<List<String>, ArrayList<String>>(save = { Arr
         confirmButton = { TextButton(onClick = { icon = pickerIcon; colour = pickerColour; appearanceOpen = false }) { Text("Done") } },
         dismissButton = { TextButton(onClick = { appearanceOpen = false }) { Text("Cancel") } }
     )
-    if (confirm != null) AlertDialog(onDismissRequest = { confirm = null }, title = { Text(if (confirm == "delete") "Delete this group?" else if (existing?.archived == true) "Restore this group?" else "Archive this group?") }, text = { Text(if (confirm == "delete") "Only a group without financial history can be deleted." else "The group's records will remain on your device. Outstanding debts must be settled before archiving.") }, confirmButton = { TextButton(onClick = {
+    if (confirm != null) AlertDialog(onDismissRequest = { confirm = null }, title = { Text(if (existing?.archived == true) "Restore this group?" else "Archive this group?") }, text = { Text("The group's records will remain on your device. Outstanding debts must be settled before archiving.") }, confirmButton = { TextButton(onClick = {
         val action = confirm; confirm = null
-        scope.launch { localBusy = true; val result = if (action == "delete") vm.deleteGroup(existing!!.id) else vm.archive(existing!!); result.onSuccess { onClose() }.onFailure { error = it.message }; localBusy = false }
+        scope.launch { localBusy = true; vm.archive(existing!!).onSuccess { onClose() }.onFailure { error = it.message }; localBusy = false }
     }) { Text("Confirm") } }, dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } })
 }
 
@@ -375,7 +402,7 @@ private val EditorIdsSaver = Saver<List<String>, ArrayList<String>>(save = { Arr
                 } }
                 if (!expense.deleted && book.groups.none { it.id == expense.groupId && it.archived }) {
                     if (sharedExpense) Text("Posting as your signed-in account", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    else EditChoice("Comment as", book.people.filter { it.id in book.groups.firstOrNull { g -> g.id == expense.groupId }?.members.orEmpty() }.map { it.id to it.name }, author, { author = it })
+                    else EditChoice("Comment as", book.people.filter { it.id in book.groups.firstOrNull { g -> g.id == expense.groupId }?.let(book::activeMemberIds).orEmpty() }.map { it.id to it.name }, author, { author = it })
                     EditField(comment, { comment = it }, "Write a comment", singleLine = false)
                     Button(onClick = { scope.launch { localBusy = true; vm.saveComment(Comment(id = commentDraftId, expenseId = expenseId, text = comment, time = commentDraftTime, authorId = if (sharedExpense) "self" else author)).onSuccess { comment = ""; commentDraftId = newId(); commentDraftTime = System.currentTimeMillis() }.onFailure { error = it.message }; localBusy = false } }, enabled = comment.isNotBlank() && !busy) { Text("Add comment") }
                 }

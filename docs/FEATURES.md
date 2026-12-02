@@ -1,5 +1,13 @@
 # Feature and verification matrix
 
+## Version 0.8.1 candidate
+
+Remove a settled friend from the Friends list while preserving their identity, memberships and financial history. Add back reuses the same person; new debt makes them visible again. Group settings includes Delete group, with retained history and restoration in Recently deleted. Shared deletion is owner-authorized, waits for service acknowledgement and rejects stale financial snapshots. See [release notes](releases/v0.8.1.md) and the [remaining Splitwise interaction changes](SPLITWISE_INTERACTION_AUDIT.md).
+
+## Version 0.7.5 candidate
+
+Tap a member in **Group settings → Group members** to check their status and balance, edit an eligible contact email, or remove them. Removal keeps historical expenses and repayments. Local groups work without sign-in. Shared groups enforce owner permissions and show only viewer-authorized addresses. The sync fix keeps historical and newly joined participant slots separate. See [release notes](releases/v0.7.5.md).
+
 ## Version 0.7.4 release candidate
 
 The Groups tab shows open balances and new groups by default. A disclosure or global search opens fully settled groups. Touch and hold or use the accessible overflow for group actions. Local and shared groups can be archived and restored, and shared membership rules apply when leaving. Kitna's notification mark and separate alert switches cover expenses, repayments and other group activity. See [release notes and executed verification](releases/v0.7.4.md).

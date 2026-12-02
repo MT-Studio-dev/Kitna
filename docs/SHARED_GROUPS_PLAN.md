@@ -36,6 +36,10 @@ The server serializes commands per group, verifies active membership and validat
 
 Each edit carries the last accepted entity/settings version. Stale writes return a conflict. Pending drafts are retained over the latest accepted snapshot for review; a conflict must stop subsequent queued writes for that group until resolved. Soft deletion/restoration keeps financial history. New shared comment authors and audit actors come from the session rather than a client-selected person's name.
 
+Participant projection reserves each existing historical slot before connecting a newly joined account. Joining a general invitation does not silently claim or merge a separate historical slot merely because both now point to the same saved friend. Every remote participant keeps a distinct local mapping, so expense allocations, repayments, comments and revisions remain attached to the original identity.
+
+If a snapshot or retained draft references an unknown participant, projection fails with a recoverable message and keeps the previous complete ledger and original queued commands. Device-only `SharedGroupLink.needsRefresh` requests a complete authorized snapshot on the next sync instead of trusting the cached revision. Other groups can still update. After a successful refresh, the existing sync loop retries the original operation IDs and expected versions; it does not clear app data or discard the outbox. A reproduced identity-collision failure explains one way an older client could emit a raw Kotlin missing-map-key error. The specific pre-reinstall failure reported by a user cannot be identified without that device's prior cache.
+
 Group settings do not silently change membership. Invitations/removal/leave have separate server operations. Shared groups cannot be hard-deleted through the local empty-group deletion path, and shared participant names cannot be represented as remotely changed by a local-only rename.
 
 ## Membership and private files

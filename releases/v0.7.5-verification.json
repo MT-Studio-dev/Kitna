@@ -1,0 +1,80 @@
+{
+  "version": "0.7.5",
+  "versionCode": 12,
+  "verifiedAtUtc": "2026-12-02T11:15:05+00:00",
+  "tests": {
+    "core": {
+      "tests": 98,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "android": {
+      "tests": 197,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "postgresTests": 60,
+  "hostingTests": 5,
+  "build": {
+    "debug": "passed",
+    "release": "passed"
+  },
+  "lint": {
+    "debug": {
+      "errors": 0,
+      "warnings": 44
+    },
+    "release": {
+      "errors": 0,
+      "warnings": 44
+    }
+  },
+  "apk": {
+    "file": "Kitna-0.7.5.apk",
+    "bytes": 8901347,
+    "sha256": "07adac02e8ef702b12366ba5797551cfc6d5368de89ae4108d283c5af52f9d85",
+    "package": "app.kitna",
+    "versionName": "0.7.5",
+    "versionCode": 12,
+    "debuggable": false,
+    "certificateSha256": "897263793402895ab3dd755435bb1545564f46a3ebe37247734896ee63e18895",
+    "sameCertificateAsBaseline": true,
+    "baseline": "v0.7.4-verification.json",
+    "apkSignatureVerified": true,
+    "zip16KBAlignmentVerified": true,
+    "native64BitLibraries": [
+      {
+        "library": "lib/arm64-v8a/libandroidx.graphics.path.so",
+        "loadAlignments": [
+          16384,
+          16384,
+          16384
+        ]
+      },
+      {
+        "library": "lib/x86_64/libandroidx.graphics.path.so",
+        "loadAlignments": [
+          16384,
+          16384,
+          16384
+        ]
+      }
+    ],
+    "distribution": "Direct APK update with the established certificate; not a Play signing migration."
+  },
+  "emulator": {
+    "api": 35,
+    "installedOverV074": true,
+    "localMemberEmailSaved": true,
+    "localMemberRemoved": true,
+    "existingExpenseAndBalanceRetained": true
+  },
+  "production": {
+    "verifiedProtocol": 3,
+    "migrationApplied": false
+  },
+  "physicalDeviceTested": false
+}

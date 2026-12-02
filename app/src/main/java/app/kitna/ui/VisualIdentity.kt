@@ -6,6 +6,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -68,7 +70,7 @@ internal fun groupInk(fill: Color): Color = if (fill.luminance() > .179f) Color.
     GroupStylePreview(group.icon, group.color, size)
 }
 
-@Composable internal fun GroupHeader(group: Group, description: String) {
+@Composable internal fun GroupHeader(group: Group, description: String, onMembers: (() -> Unit)? = null) {
     val fill = groupColor(group.color)
     val ink = groupInk(fill)
     Column(Modifier.fillMaxWidth().background(fill).drawBehind {
@@ -80,7 +82,8 @@ internal fun groupInk(fill: Color): Color = if (fill.luminance() > .179f) Color.
     }.padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         GroupSymbol(group.icon,Modifier.size(34.dp),ink)
         Text(group.name,style=MaterialTheme.typography.headlineLarge,color=ink)
-        Text("${group.kind} · ${group.members.size} people",style=MaterialTheme.typography.bodyMedium,color=ink)
+        if(onMembers==null)Text("${group.kind} · ${group.members.count { it !in group.inactiveMembers }} people",style=MaterialTheme.typography.bodyMedium,color=ink)
+        else TextButton(onMembers,Modifier.heightIn(min=48.dp),colors=ButtonDefaults.textButtonColors(contentColor=ink),contentPadding=PaddingValues(horizontal=0.dp)) { Glyph("friends",color=ink);Spacer(Modifier.width(8.dp));Text("${group.members.count { it !in group.inactiveMembers }} people");Spacer(Modifier.width(8.dp));Glyph("chevron",color=ink) }
         Text(description,style=MaterialTheme.typography.bodySmall,color=ink,maxLines=2)
     }
 }
