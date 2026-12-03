@@ -2,9 +2,9 @@
 
 Kitna is MT Studio's Android expense tracker. Keep local records without an account, or sign in with Google to collaborate on selected expense ledgers through Supabase. Kitna records external repayments; it does not move money or verify bank transfers.
 
-**Download** [Kitna v0.7.4 release candidate APK](https://github.com/MT-Studio-dev/Kitna/releases/download/v0.7.4/Kitna-0.7.4.apk) · [Release notes and checksum](https://github.com/MT-Studio-dev/Kitna/releases/tag/v0.7.4)
+**Download** [Kitna v0.8.2 release candidate APK](https://github.com/MT-Studio-dev/Kitna/releases/download/v0.8.2/Kitna-0.8.2.apk) · [Release notes and checksum](https://github.com/MT-Studio-dev/Kitna/releases/tag/v0.8.2)
 
-## Working candidate 0.8.2
+## Candidate 0.8.2
 
 Choose a balance before recording a payment, open expenses and payments from Activity, and review new members before invitations. Group settings now includes personal split defaults, and Friends settings brings profile editing and removal together. See the [0.8.2 notes](docs/releases/v0.8.2.md) and [interaction comparison and remaining work](docs/SPLITWISE_INTERACTION_AUDIT.md).
 
