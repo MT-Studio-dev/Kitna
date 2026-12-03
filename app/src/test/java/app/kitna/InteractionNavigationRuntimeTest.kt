@@ -28,6 +28,58 @@ class InteractionNavigationRuntimeTest {
         runBlocking { vm.store.replace(BookActions.saveExpense(book, expense)) }
         compose.waitForIdle()
     }
+    @Test fun openingNotificationWaitsForTheExpenseDraft() {
+        seed()
+        compose.onNodeWithText("Weekend").performClick()
+        compose.onNodeWithText("Add expense", useUnmergedTree = true).performClick()
+        compose.onNodeWithText("Description").performTextInput("Ferry fare")
+        compose.runOnIdle { vm.receiveCloudIntent(android.net.Uri.parse("app.kitna://group?id=trip")) }
+        compose.onNodeWithText("Open after editing").performClick()
+        compose.onNodeWithText("Ferry fare").assertExists()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Keep editing").performClick()
+        compose.onNodeWithText("Ferry fare").assertExists()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Discard").performClick()
+        compose.waitUntil(10_000) { vm.cloud.state.value.openGroupId == null }
+        compose.onNodeWithContentDescription("Group settings").assertExists()
+    }
+
+    @Test fun recentlyDeletedReturnsToSettings() {
+        seed()
+        compose.onAllNodesWithText("Account").onLast().performClick()
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Settings"))
+        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithText("Recently deleted").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Appearance").assertExists()
+    }
+
+    @Test fun rotationKeepsTheUpdaterAndItsActiveDownload() {
+        seed()
+        val updates = vm.appUpdates
+        val partial = java.io.File(compose.activity.filesDir, "updates/kitna-update-test.part")
+        partial.parentFile!!.mkdirs()
+        partial.writeText("partial bytes")
+        compose.activityRule.scenario.recreate()
+        compose.waitForIdle()
+        assertSame(updates, vm.appUpdates)
+        assertTrue(partial.isFile)
+    }
+
+    @Test fun activityOrdersRecordsByTimeAcrossGroups() {
+        seed()
+        val previous = vm.book.value!!
+        val other = Group("other", "Home", listOf("self"))
+        runBlocking { vm.store.replace(previous.copy(groups = previous.groups + other, activity = listOf(
+            Activity("new", other.id, "Recent household event", 2000),
+            Activity("old", "trip", "Earlier trip event", 1000)))) }
+        compose.onAllNodesWithText("Activity").onLast().performClick()
+        val first = compose.onNodeWithText("Recent household event").fetchSemanticsNode().boundsInRoot
+        val second = compose.onNodeWithText("Earlier trip event").fetchSemanticsNode().boundsInRoot
+        assertTrue(first.top < second.top)
+    }
+
     @Test fun pullingDownRefreshesGroupsFromStorage() {
         seed()
         val otherStore = app.kitna.data.LocalStore(compose.activity)

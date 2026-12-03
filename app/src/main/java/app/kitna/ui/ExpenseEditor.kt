@@ -86,6 +86,8 @@ internal fun expenseAllocations(total: Long, people: Set<String>, mode: String, 
     val keyboard = LocalSoftwareKeyboardController.current
     val originalJson by rememberSaveable { mutableStateOf<String?>(existing?.let { Json.encodeToString(it) }) }
     val original = remember(originalJson) { originalJson?.let { Json.decodeFromString<Expense>(it) } }
+    val draftId = rememberSaveable { newId() }
+    val receiptStore = remember(context) { app.kitna.data.ReceiptStore(context) }
     val initialContext = existing?.groupId ?: initialGroupId.orEmpty()
     var contextId by rememberSaveable { mutableStateOf(initialContext.takeUnless { it.startsWith("friend:") }.orEmpty()) }
     val initialMembers = book.groups.find { it.id == initialContext }?.let(book::activeMemberIds) ?: listOfNotNull("self", initialContext.takeIf { it.startsWith("friend:") }?.removePrefix("friend:"))
@@ -138,7 +140,15 @@ internal fun expenseAllocations(total: Long, people: Set<String>, mode: String, 
     }
     val currentDraft = Json.encodeToString(listOf(contextId, companions.joinToString(), description, amount, category, autoCategory.toString(), date, notes, mode, payer, multiple.toString(), Json.encodeToString(paid), participants.sorted().joinToString(), Json.encodeToString(values), Json.encodeToString(photos)))
     val initialDraft = rememberSaveable { currentDraft }
-    val close = { if (!busy) { if (duplicate || currentDraft != initialDraft) discard = true else onClose() } }
+    fun closeDraft() {
+        if (busy) return
+        localBusy = true
+        scope.launch {
+            receiptStore.discardDraft(draftId)
+            onClose()
+        }
+    }
+    val close = { if (!busy) { if (duplicate || currentDraft != initialDraft) discard = true else closeDraft() } }
     BackHandler(enabled = sheet == null) { close() }
     fun clearProblem(field: String) { if (problemField == field) { problem = null; problemField = null } }
     fun chooseContext(id: String) {
@@ -187,8 +197,8 @@ internal fun expenseAllocations(total: Long, people: Set<String>, mode: String, 
                     val draft = Expense(expenseId, contextId, description.trim(), total, payers, split.first, category, date, notes = notes.trim(), splitMode = mode, splitWeights = split.second, receipts = photos)
                     Accounting.validate(draft, group ?: Group(id = "", name = "Friends", members = members))
                     checking = null
-                    if (group == null) vm.saveNonGroupExpense(draft, members.toSet()).getOrThrow()
-                    else vm.saveExpense(draft, original = if (duplicate) null else original).getOrThrow()
+                    vm.saveExpense(draft, original = original.takeUnless { duplicate }, draftId = draftId,
+                        nonGroupMembers = if (group == null) members.toSet() else null).getOrThrow()
                 }.onSuccess { completed = true; keyboard?.hide(); onSaved?.invoke(expenseId); onClose() }.onFailure {
                     problem = it.message ?: "Could not save this expense. Your draft is kept."; problemField = checking; validationAttempt++
                 }
@@ -323,12 +333,12 @@ internal fun expenseAllocations(total: Long, people: Set<String>, mode: String, 
                     Button(onClick = { if (!localBusy) { localBusy = true; scope.launch { val person = Person(name = newName.trim(), email = newEmail.trim(), phone = newPhone.trim()); vm.savePerson(person).onSuccess { createdPeople = createdPeople + person; toggleFriend(person.id); query = ""; sheet = null; problem = null; problemField = null }.onFailure { problem = it.message; problemField = "newFriend" }; localBusy = false } } }, enabled = !localBusy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Add friend") }
                 }
                 "notes" -> OutlinedTextField(notes, { notes = it; clearProblem("notes") }, label = { Text("Notes (optional)") }, modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp), supportingText = { Text("${notes.length}/4000") }, isError = notes.length > 4000)
-                "receipt" -> ReceiptAttachmentPanel(photos, { photos = it }, enabled = !busy, onBusyChange = { receiptBusy = it })
+                "receipt" -> ReceiptAttachmentPanel(photos, { photos = it }, draftId, enabled = !busy, onBusyChange = { receiptBusy = it })
             }
             }
         }
     }
-    if (discard) AlertDialog(onDismissRequest = { discard = false }, title = { Text("Discard changes?") }, text = { Text("Your unsaved expense will be lost.") }, confirmButton = { TextButton(onClick = onClose) { Text("Discard") } }, dismissButton = { TextButton(onClick = { discard = false }) { Text("Keep editing") } })
+    if (discard) AlertDialog(onDismissRequest = { discard = false }, title = { Text("Discard changes?") }, text = { Text("Your unsaved expense will be lost.") }, confirmButton = { TextButton(onClick = ::closeDraft, enabled = !busy) { Text("Discard") } }, dismissButton = { TextButton(onClick = { discard = false }) { Text("Keep editing") } })
 }
 
 /** Child allocations are drafts until Save; cancelling never changes the expense. */

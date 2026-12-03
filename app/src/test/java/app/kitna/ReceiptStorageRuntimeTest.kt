@@ -156,6 +156,73 @@ class ReceiptStorageRuntimeTest {
         } finally { store.close() }
     }
 
+    @Test fun completeBackupRepairsAnExistingDamagedReceiptAndRollsBackIfRoomRejectsIt() = runBlocking {
+        val saved = photo()
+        val book = sample(saved)
+        val file = receipts.fileFor(saved)
+        val good = file.readBytes()
+        val damaged = byteArrayOf(7)
+        val store = LocalStore(context)
+        try {
+            store.load()
+            store.replace(book)
+            val backup = archive(store, book, mapOf("receipts/${saved.id}.jpg" to good))
+            file.writeBytes(damaged)
+            SQLiteDatabase.openDatabase(context.getDatabasePath("kitna.db").path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+                db.execSQL("CREATE TRIGGER block_backup BEFORE INSERT ON book BEGIN SELECT RAISE(ABORT, 'test'); END")
+                try {
+                    assertTrue(runCatching { BookBackup(context, store).restoreZip(backup.inputStream()) }.isFailure)
+                    assertArrayEquals(damaged, file.readBytes())
+                    assertEquals(book, store.book.value)
+                } finally { db.execSQL("DROP TRIGGER block_backup") }
+            }
+            BookBackup(context, store).restoreZip(backup.inputStream())
+            assertArrayEquals(good, file.readBytes())
+            receipts.verify(saved)
+        } finally { store.close() }
+    }
+
+    @Test fun discardedDraftFilesNeverEnterReceiptHistoryAndFailedSavesCanRetry() = runBlocking {
+        val store = receipts
+        val kept = photo()
+        val uri = Uri.fromFile(source())
+        val discarded = store.importPhoto(uri, "first")
+        val pending = store.previewFile(discarded, "first")
+        assertTrue(pending.isFile)
+        assertFalse(store.fileFor(discarded).exists())
+        store.discardDraft("first")
+        assertFalse(pending.exists())
+        store.verify(kept)
+        val saved = store.importPhoto(uri, "second")
+        val removed = store.importPhoto(uri, "second")
+        val removedFile = store.previewFile(removed, "second")
+        assertTrue(runCatching { store.saveDraft("second", listOf(saved)) { error("failed save") } }.isFailure)
+        assertFalse(store.fileFor(saved).exists())
+        assertTrue(store.previewFile(saved, "second").isFile)
+        store.saveDraft("second", listOf(saved)) { store.verify(saved) }
+        store.verify(saved)
+        assertFalse(removedFile.exists())
+        assertFalse(store.fileFor(removed).exists())
+    }
+
+    @Test fun syncVerificationUsesCachedMetadataAndRechecksChangedOrMissingFiles() = runBlocking {
+        val store = receipts
+        val saved = photo()
+        val file = store.fileFor(saved)
+        val original = file.readBytes()
+        assertTrue(store.verifiedForSync(saved))
+        assertTrue(store.verifiedForSync(saved))
+        val modified = file.lastModified()
+        file.writeBytes(ByteArray(original.size))
+        assertTrue(file.setLastModified(modified + 5000))
+        assertFalse(store.verifiedForSync(saved))
+        val source = File.createTempFile("repair-", ".jpg", context.cacheDir).apply { writeBytes(original) }
+        store.install(saved, source, repair = true)
+        assertTrue(store.verifiedForSync(saved))
+        assertTrue(file.delete())
+        assertFalse(store.verifiedForSync(saved))
+    }
+
     @Test fun receiptIdCollisionNeverOverwritesTheExistingImage() = runBlocking {
         val keptPhoto = photo(Color.BLUE)
         val incomingSource = photo(Color.RED)

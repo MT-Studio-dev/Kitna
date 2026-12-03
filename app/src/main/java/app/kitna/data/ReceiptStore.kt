@@ -18,6 +18,12 @@ import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.attribute.FileTime
+import kotlinx.coroutines.NonCancellable
 
 /** Photos are copied into app-private storage; the original picker URI is never needed again. */
 class ReceiptStore(context: Context) {
@@ -33,7 +39,44 @@ class ReceiptStore(context: Context) {
         return file
     }
 
-    suspend fun importPhoto(uri: Uri): ReceiptPhoto = withContext(Dispatchers.IO) { withFileLock {
+    private fun draftDirectory(draftId: String): File {
+        require(draftId.matches(Regex("[a-zA-Z0-9_-]{1,100}")))
+        return File(app.cacheDir, "receipt-draft-$draftId")
+    }
+
+    internal fun previewFile(photo: ReceiptPhoto, draftId: String?): File {
+        val saved = fileFor(photo)
+        return draftId?.let { File(draftDirectory(it), saved.name) }?.takeIf { it.isFile } ?: saved
+    }
+
+    suspend fun discardDraft(draftId: String) = withContext(Dispatchers.IO + NonCancellable) { withFileLock {
+        clearDraft(draftId)
+    } }
+
+    private fun clearDraft(draftId: String) {
+        val folder = draftDirectory(draftId)
+        folder.listFiles().orEmpty().forEach { it.delete() }
+        folder.delete()
+    }
+
+    internal suspend fun saveDraft(draftId: String, newPhotos: List<ReceiptPhoto>, save: suspend () -> Unit) =
+        withContext(Dispatchers.IO + NonCancellable) { withFileLock {
+            val installed = mutableListOf<File>()
+            try {
+                newPhotos.forEach { photo ->
+                    val file = previewFile(photo, draftId)
+                    if (file == fileFor(photo)) verify(photo)
+                    else if (install(photo, file)) installed += fileFor(photo)
+                }
+                save()
+            } catch (failure: Throwable) {
+                installed.forEach { it.delete() }
+                throw failure
+            }
+            clearDraft(draftId)
+        } }
+
+    suspend fun importPhoto(uri: Uri, draftId: String? = null): ReceiptPhoto = withContext(Dispatchers.IO) { withFileLock {
         val source = File.createTempFile("kitna-photo-", ".source", app.cacheDir)
         try {
             app.contentResolver.openInputStream(uri)?.use { input ->
@@ -87,9 +130,10 @@ class ReceiptStore(context: Context) {
                 bitmap = opaque
             }
             val id = newId()
-            check(directory.isDirectory || directory.mkdirs()) { "Could not create private receipt storage." }
-            val destination = fileForId(id)
-            val pending = File(directory, "$id.pending")
+            val target = draftId?.let(::draftDirectory) ?: directory
+            check(target.isDirectory || target.mkdirs()) { "Could not create private receipt storage." }
+            val destination = File(target, "$id.jpg")
+            val pending = File(target, "$id.pending")
             try {
                 FileOutputStream(pending).use { output ->
                     check(bitmap.compress(Bitmap.CompressFormat.JPEG, 82, output)) { "Could not save this photo." }
@@ -123,24 +167,47 @@ class ReceiptStore(context: Context) {
         decoded.recycle()
     }
 
-    internal fun install(photo: ReceiptPhoto, source: File): Boolean {
+    private data class VerifiedFile(val photo: ReceiptPhoto, val modified: FileTime, val key: Any?)
+    private val verified = android.util.LruCache<String, VerifiedFile>(2000)
+
+    /** Called under the receipt lock. Backups always verify the complete bytes. */
+    internal fun verifiedForSync(photo: ReceiptPhoto): Boolean {
+        val file = fileFor(photo)
+        if (!file.isFile) return false
+        val attrs = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java)
+        if (attrs.size() != photo.sizeBytes) return false
+        val stamp = VerifiedFile(photo, attrs.lastModifiedTime(), attrs.fileKey())
+        if (verified.get(photo.id) == stamp) return true
+        return try {
+            verify(photo, file)
+            verified.put(photo.id, stamp)
+            true
+        } catch (_: IllegalArgumentException) { false }
+    }
+
+    internal fun install(photo: ReceiptPhoto, source: File, repair: Boolean = false): Boolean {
         verify(photo, source)
         check(directory.isDirectory || directory.mkdirs()) { "Could not create receipt storage." }
         val destination = fileFor(photo)
-        if (destination.exists()) {
+        val existed = destination.exists()
+        if (existed && !repair) {
             verify(photo, destination)
             return false
         }
         val pending = File(directory, "${photo.id}.pending")
         try {
             source.inputStream().use { input -> FileOutputStream(pending).use { output -> input.copyTo(output); output.flush(); output.fd.sync() } }
-            check(pending.renameTo(destination)) { "Could not install a receipt photo." }
-            return true
+            Files.move(pending.toPath(), destination.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+            verified.remove(photo.id)
+            return !existed
         } finally { if (pending.exists()) pending.delete() }
     }
 
-    /** History can refer to removed photos, so only an explicit book erase deletes the private files. */
+    /** Erase saved receipts and any editor copies left in the private cache. */
     internal fun clearPrivatePhotos() {
+        verified.evictAll()
+        app.cacheDir.listFiles().orEmpty().filter { it.isDirectory && it.name.startsWith("receipt-draft-") }
+            .forEach { folder -> clearDraft(folder.name.removePrefix("receipt-draft-")) }
         directory.listFiles().orEmpty().forEach { file ->
             check(file.isFile && file.canonicalFile.parentFile == directory.canonicalFile && file.delete()) { "Could not erase a receipt photo. Please retry erasing local data." }
         }

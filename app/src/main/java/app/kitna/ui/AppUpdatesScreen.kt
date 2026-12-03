@@ -14,7 +14,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -26,15 +25,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.kitna.BuildConfig
 import app.kitna.data.AppUpdates
 import app.kitna.data.UpdatePhase
-
-/** Keep this at the app root, so navigation does not stop downloads or lose their state. */
-@Composable internal fun rememberAppUpdates(): AppUpdates {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val updates = remember(context.applicationContext) { AppUpdates(context.applicationContext, scope) }
-    LaunchedEffect(updates) { updates.initialize() }
-    return updates
-}
 
 @Composable private fun updateInstaller(updates: AppUpdates): () -> Unit {
     val installer = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->

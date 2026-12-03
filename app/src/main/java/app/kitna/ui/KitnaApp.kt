@@ -71,7 +71,7 @@ import java.time.LocalDate
     var leavingGroupId by rememberSaveable{mutableStateOf<String?>(null)}
     var groupSettingsReturn by rememberSaveable{mutableStateOf("group")}
     val scope=rememberCoroutineScope();val context=LocalContext.current;val snackbar=remember{SnackbarHostState()}
-    val appUpdates=rememberAppUpdates()
+    val appUpdates=vm.appUpdates
     val listStateHolder=rememberSaveableStateHolder()
     LaunchedEffect(route){app.kitna.data.DiagnosticLog.event("screen_"+route.replace(Regex("([A-Z])"),"_$1").lowercase())}
     val onboardingPreferences=remember(context){context.getSharedPreferences("onboarding",android.content.Context.MODE_PRIVATE)}
@@ -82,7 +82,38 @@ import java.time.LocalDate
     fun finishOnboarding(){onboardingPreferences.edit().putBoolean("complete",true).apply();onboarding=false}
     LaunchedEffect(book){val loaded=book;if(loaded!=null&&(loaded.people.size>1||loaded.groups.isNotEmpty()||loaded.people.firstOrNull{it.id=="self"}?.name!="You"))finishOnboarding()}
     LaunchedEffect(cloud.pendingInvite,route){if(cloud.pendingInvite!=null&&route !in setOf("expenseEdit","groupEdit","friendEdit","settlementEdit","invitation")){finishOnboarding();returnRoute="main";groupId=null;route="invitation"}}
-    LaunchedEffect(cloud.openGroupId, book != null) { cloud.openGroupId?.let { id -> if (book != null) { if (book?.groups?.any { it.id == id } == true) { finishOnboarding();tab="Groups";groupId=id;val opened=book?.groups?.find{it.id==id};if(opened?.kind=="Direct"){personId=opened.members.firstOrNull{it!="self"};tab="Friends";route="friend"}else route="group";query="";search=false };vm.cloud.clearGroupNavigation() } } }
+    val editing = route in setOf("expenseEdit", "groupEdit", "friendEdit", "settlementEdit", "addFriends", "addMembers")
+    val requestedGroup = cloud.openGroupId
+    var deferredGroup by rememberSaveable(requestedGroup) { mutableStateOf<String?>(null) }
+    if (editing && requestedGroup != null && deferredGroup != requestedGroup) {
+        AlertDialog(
+            onDismissRequest = { vm.cloud.clearGroupNavigation() },
+            title = { Text("Open group notification?") },
+            text = { Text("Finish editing this screen first. You can save or discard your changes before opening the group.") },
+            confirmButton = { TextButton(onClick = { deferredGroup = requestedGroup }) { Text("Open after editing") } },
+            dismissButton = { TextButton(onClick = { vm.cloud.clearGroupNavigation() }) { Text("Stay here") } }
+        )
+    }
+    LaunchedEffect(requestedGroup, book != null, editing) {
+        val loaded = book ?: return@LaunchedEffect
+        if (requestedGroup == null || editing) return@LaunchedEffect
+        val opened = loaded.groups.find { it.id == requestedGroup && !it.deleted }
+        if (opened != null) {
+            finishOnboarding()
+            groupId = opened.id
+            if (opened.kind == "Direct") {
+                personId = opened.members.firstOrNull { it != "self" }
+                tab = "Friends"
+                route = "friend"
+            } else {
+                tab = "Groups"
+                route = "group"
+            }
+            query = ""
+            search = false
+        }
+        vm.cloud.clearGroupNavigation()
+    }
     val backups=remember(vm.store){BookBackup(context.applicationContext,vm.store)}
     val searchFocus=remember{FocusRequester()}
     val keyboard=LocalSoftwareKeyboardController.current
@@ -147,7 +178,7 @@ import java.time.LocalDate
             "addMembers"->AddFriendsScreen(b,vm,group=b.groups.find{it.id==groupId},onClose={route=returnRoute},onAccount={edit("shared","addMembers")})
             "shared","joinGroup"->SharedAccountScreen(b,vm,groupId,joining=route=="joinGroup"){route=if(returnRoute=="group"&&vm.book.value?.groups?.none{it.id==groupId}==true)"main" else returnRoute}
             "groupSettings"->{ val selected=b.groups.find{it.id==groupId&&!it.deleted}; if(selected!=null)GroupSettingsScreen(b,selected,vm,onEdit={edit("groupEdit","groupSettings")},onMembers={edit("shared","groupSettings")},onDeleted={groupId=null;tab="Groups";route="main";scope.launch{snackbar.showSnackbar("Group deleted · restore it in Recently deleted")}},onBack={route=if(vm.book.value?.groups?.any{it.id==groupId&&!it.deleted}==true)groupSettingsReturn else "main"}) else LaunchedEffect(Unit){route="main"} }
-            "settings"->SettingsScreen(theme,onTheme,onCsv={exportCsv.launch("kitna-expenses-${LocalDate.now()}.csv")},onBackup={exportBackup.launch("kitna-backup-${LocalDate.now()}.zip")},onRestore={restore()},onTrash={route="trash"},onClear={erase=true},onBack={route="main"},onNotifications={route="notifications"},onUpdates={route="updates"},onReportBug=onReportBug,bugReportSettings=bugReportSettings)
+            "settings"->SettingsScreen(theme,onTheme,onCsv={exportCsv.launch("kitna-expenses-${LocalDate.now()}.csv")},onBackup={exportBackup.launch("kitna-backup-${LocalDate.now()}.zip")},onRestore={restore()},onTrash={edit("trash")},onClear={erase=true},onBack={route="main"},onNotifications={route="notifications"},onUpdates={route="updates"},onReportBug=onReportBug,bugReportSettings=bugReportSettings)
             "updates"->AppUpdatesScreen(appUpdates){route="settings"}
             "groupPeople"->{val selected=b.groups.find{it.id==groupId};if(selected!=null)GroupPeopleScreen(b,selected,vm,onAdd={edit("addMembers","groupPeople")},onBack={route="group"})else LaunchedEffect(Unit){route="main"}}
             "notifications"->NotificationSettingsScreen { route="settings" }
@@ -218,7 +249,7 @@ import java.time.LocalDate
             else->{
                 val group=b.groups.find{it.id==groupId && !it.deleted};val friend=b.people.find{it.id==personId};val main=route=="main"
                 fun leaveDetail() {
-                    route = if (route == "group") groupBack else "main"
+                    route = when (route) { "group" -> groupBack; "trash" -> returnRoute; else -> "main" }
                     groupBack = "main"
                 }
                 BackHandler(!main){leaveDetail();query="";filter=ExpenseFilter()}
@@ -347,7 +378,7 @@ import java.time.LocalDate
                                 item{TextButton({groupId=null;query="";filter=ExpenseFilter();route="nonGroup"},Modifier.padding(horizontal=12.dp)){Text("Non-group expenses")};TextButton({groupId=null;query="";filter=ExpenseFilter();route="reports"},Modifier.padding(12.dp)){Glyph("report",color=MaterialTheme.colorScheme.primary);Spacer(Modifier.width(8.dp));Text("View spending insights")}}
                             }
                             tab=="Activity"->{
-                                val activity=b.activity.filter{it.message.contains(query,true)||b.groupName(it.groupId).contains(query,true)}.asReversed()
+                                val activity=b.activity.filter{it.message.contains(query,true)||b.groupName(it.groupId).contains(query,true)}.sortedWith(newestActivityFirst)
                                 if(activity.isEmpty())item{EmptyState("All caught up","Expenses, payments and changes will appear here.")}
                                 items(activity,key={it.id}){a->
                                     val parent = b.groups.find { it.id == a.groupId }
@@ -355,7 +386,7 @@ import java.time.LocalDate
                                     val payment = b.settlements.find { it.id == a.settlementId && it.groupId == a.groupId }
                                     val open = Modifier.clickable {
                                         when {
-                                            parent?.deleted == true -> route = "trash"
+                                            parent?.deleted == true -> edit("trash")
                                             expense != null -> detail(expense)
                                             payment != null -> paymentDetail(payment)
                                             parent != null -> {
@@ -369,7 +400,7 @@ import java.time.LocalDate
                                     ListItem(modifier = open, leadingContent={val g=b.groups.find{it.id==a.groupId};if(g!=null)GroupAvatar(g,40)else Avatar(b.personName("self"),size=40)},headlineContent={Text(a.message)},supportingContent={Text("${b.groupName(a.groupId)} · ${java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,java.text.DateFormat.SHORT).format(java.util.Date(a.time))}",fontSize=12.sp)})}
                             }
                             else->{
-                                accountContent(b,theme,onTheme,onProfile={personId="self";edit("friendEdit")},onReports={groupId=null;query="";filter=ExpenseFilter();route="reports"},onCsv={exportCsv.launch("kitna-expenses-${LocalDate.now()}.csv")},onBackup={exportBackup.launch("kitna-backup-${LocalDate.now()}.zip")},onRestore={restore()},onTrash={route="trash"},onErase={erase=true},onHelp={edit("help")},onAbout={edit("about")},sessionEmail=cloud.session?.email,onSettings={edit("settings")},onLogout=if(cloud.session==null)null else ({logout=true}),onSignIn={groupId=null;edit("shared")})
+                                accountContent(b,theme,onTheme,onProfile={personId="self";edit("friendEdit")},onReports={groupId=null;query="";filter=ExpenseFilter();route="reports"},onCsv={exportCsv.launch("kitna-expenses-${LocalDate.now()}.csv")},onBackup={exportBackup.launch("kitna-backup-${LocalDate.now()}.zip")},onRestore={restore()},onTrash={edit("trash")},onErase={erase=true},onHelp={edit("help")},onAbout={edit("about")},sessionEmail=cloud.session?.email,onSettings={edit("settings")},onLogout=if(cloud.session==null)null else ({logout=true}),onSignIn={groupId=null;edit("shared")})
                             }
                         }
                     }
@@ -411,7 +442,16 @@ import java.time.LocalDate
         chosenRecipient = debt.to
         edit("settlementEdit", if(route=="friend") "friendTransfer" else "groupTransfer")
     })
-    if(logout)AlertDialog(onDismissRequest={logout=false},title={Text("Log out of Kitna?")},text={Text("Sync or discard pending changes first. Shared groups will be available when you sign in again; your local groups remain on this phone.")},confirmButton={TextButton({logout=false;scope.launch{vm.cloud.signOut().onSuccess{clearNavigation();snackbar.showSnackbar("Logged out")}.onFailure{snackbar.showSnackbar(it.message?:"Could not log out")}}}){Text("Log out")}},dismissButton={TextButton({logout=false}){Text("Cancel")}})
+    if (logout && b != null && b.pendingChanges.isNotEmpty()) {
+        AlertDialog(onDismissRequest = { logout = false }, title = { Text("Review unsent changes") },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Open a group to review its drafts before signing out.")
+                b.pendingChanges.map { it.groupId }.distinct().forEach { id ->
+                    TextButton(onClick = { logout = false; groupId = id; edit("shared", "main") }) { Text(b.groupName(id)) }
+                }
+            } },
+            confirmButton = { TextButton(onClick = { logout = false }) { Text("Stay signed in") } })
+    } else if(logout)AlertDialog(onDismissRequest={logout=false},title={Text("Log out of Kitna?")},text={Text("Sync or discard pending changes first. Shared groups will be available when you sign in again; your local groups remain on this phone.")},confirmButton={TextButton({logout=false;scope.launch{vm.cloud.signOut().onSuccess{clearNavigation();snackbar.showSnackbar("Logged out")}.onFailure{snackbar.showSnackbar(it.message?:"Could not log out")}}}){Text("Log out")}},dismissButton={TextButton({logout=false}){Text("Cancel")}})
     if(restoreUri!=null)AlertDialog(onDismissRequest={restoreUri=null},title={Text("Replace your local records?")},text={Text("This replaces your local book with the selected ZIP or JSON backup. Shared groups on the server stay unchanged. Sign out before restoring, and save a complete backup first if you need to keep current records and photos.")},confirmButton={TextButton({val selected=Uri.parse(restoreUri!!);restoreUri=null;scope.launch{vm.fileTransfer{require(cloud.session==null){"Log out from Account before restoring. Backups restore local records; they do not replace live server groups."};restoreSelectedBackup(context,vm.store,selected)}.onSuccess{clearNavigation();snackbar.showSnackbar("Backup restored")}.onFailure{reportFailure(it,"Restore failed")}}}){Text("Restore backup")}},dismissButton={TextButton({restoreUri=null}){Text("Cancel")}})
     if(erase)AlertDialog(onDismissRequest={erase=false},title={Text("Erase all local data?")},text={Text("All people, groups, expenses, repayments, comments, history and receipt photos will be removed. This cannot be undone without a backup.")},confirmButton={TextButton({erase=false;scope.launch{vm.resetBook().onSuccess{clearNavigation();snackbar.showSnackbar("Local records erased")}.onFailure{snackbar.showSnackbar(it.message?:"Could not erase records")}}}){Text("Erase everything",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton({erase=false}){Text("Cancel")}})
     if(fileTransferBusy)AlertDialog(onDismissRequest={},properties=DialogProperties(dismissOnBackPress=false,dismissOnClickOutside=false),title={Text("Working on your backup")},text={Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){CircularProgressIndicator(Modifier.size(28.dp));Text("Please wait while your records and files are copied.")}},confirmButton={})

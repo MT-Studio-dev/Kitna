@@ -217,7 +217,6 @@ class CloudCoordinator internal constructor(context: Context, private val store:
         dismissAcceptedInvitation(token, "group")
         val localId = store.book.value?.sharedGroups?.find { it.remoteId == snapshot.group.id }?.groupId
         mutable.update { latest -> latest.copy(openGroupId = localId) }
-        downloadPhotos(snapshot)
         syncWork()
     }
     suspend fun previewInvitation(token: String, kind: String): Result<JsonObject> = perform {
@@ -412,8 +411,13 @@ class CloudCoordinator internal constructor(context: Context, private val store:
             require(link.accountId == mutable.value.session?.id) { "Sign in with the group's account first." }
             val clean = book.copy(pendingChanges = book.pendingChanges.filterNot { it.groupId == groupId })
             val snapshot = link.snapshot
-            require(snapshot == null || book.pendingChanges.none { it.groupId == groupId && it.kind == "share" }) { "The group is saved on the server. Finish its pending receipt uploads before discarding this operation." }
-            if (snapshot != null) SharedBooks.applySnapshot(clean, snapshot, link.accountId)
+            require(link.revoked || snapshot == null || book.pendingChanges.none { it.groupId == groupId && it.kind == "share" }) { "The group is saved on the server. Finish its pending receipt uploads before discarding this operation." }
+            if (snapshot != null) {
+                val restored = SharedBooks.applySnapshot(clean, snapshot, link.accountId)
+                if (link.revoked) restored.copy(sharedGroups = restored.sharedGroups.map {
+                    if (it.groupId == groupId) it.copy(revoked = true) else it
+                }) else restored
+            }
             else clean.copy(sharedGroups = clean.sharedGroups.filterNot { it.groupId == groupId })
         }
     }
@@ -522,7 +526,7 @@ class CloudCoordinator internal constructor(context: Context, private val store:
         snapshots.forEach { snapshot ->
             val refreshing = store.book.value?.sharedGroups?.find { it.accountId == account.id && it.remoteId == snapshot.group.id }?.needsRefresh == true
             try {
-                apply(snapshot); downloadPhotos(snapshot)
+                apply(snapshot)
                 if (refreshing) syncRequestMutex.withLock { followUpRequested = true }
             }
             catch (failure: SharedMappingFailure) { projectionFailure = failure }
@@ -533,7 +537,9 @@ class CloudCoordinator internal constructor(context: Context, private val store:
             if (it.accountId == account.id && it.snapshot != null) it.copy(revoked = it.remoteId !in active) else it
         }) }
         // Retry receipt downloads even if the group's metadata revision is unchanged.
-        store.book.value?.sharedGroups.orEmpty().filter { it.accountId == account.id && !it.revoked }.mapNotNull { it.snapshot }.forEach { downloadPhotos(it) }
+        val updatedIds = snapshots.mapTo(mutableSetOf()) { it.group.id }
+        store.book.value?.sharedGroups.orEmpty().filter { it.accountId == account.id && !it.revoked && it.remoteId !in updatedIds }
+            .mapNotNull { it.snapshot }.forEach { downloadPhotos(it) }
         projectionFailure?.let { throw it }
         val pendingIds = store.book.value?.pendingChanges.orEmpty().map { it.id }.toSet()
         mutable.update { latest -> latest.copy(ready = true, lastSync = System.currentTimeMillis(), waitingChangeIds = latest.waitingChangeIds.intersect(pendingIds), retryableChangeIds = latest.retryableChangeIds.intersect(pendingIds)) }
@@ -578,17 +584,17 @@ class CloudCoordinator internal constructor(context: Context, private val store:
         val photos = (snapshot.records.filter { it.kind == "expense" }.flatMap { json.decodeFromJsonElement<Expense>(it.payload).receipts }
             + snapshot.revisions.flatMap { it.expense.receipts }).distinctBy { it.id }
         for (photo in photos) {
-            val exists = withContext(Dispatchers.IO) { receipts.fileFor(photo).isFile }
-            if (exists) {
-                withContext(Dispatchers.IO) { ReceiptStore.withFileLock { receipts.verify(photo) } }
-                continue
-            }
+            if (withContext(Dispatchers.IO) { ReceiptStore.withFileLock { receipts.verifiedForSync(photo) } }) continue
             val bytes = http.request("GET", "/storage/v1/object/authenticated/kitna-receipts/${snapshot.group.id}/${photo.id}.jpg", auth.token(), maxBytes = ReceiptStore.MAX_PHOTO_BYTES.toInt())
             withContext(Dispatchers.IO) {
                 val temporary = File.createTempFile("cloud-receipt-", ".jpg", app.cacheDir)
                 try {
                     temporary.writeBytes(bytes)
-                    ReceiptStore.withFileLock { receipts.install(photo, temporary) }
+                    ReceiptStore.withFileLock {
+                        val previous = store.book.value?.let(BookBackup::referencedPhotos)?.find { it.id == photo.id }
+                        require(previous == null || previous.sha256 == photo.sha256) { "A shared receipt identifier refers to different image bytes." }
+                        receipts.install(photo, temporary, repair = previous?.sha256 == photo.sha256)
+                    }
                 } finally { temporary.delete() }
             }
         }

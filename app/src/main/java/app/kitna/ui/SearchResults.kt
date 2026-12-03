@@ -23,7 +23,7 @@ internal fun LazyListScope.searchContent(
     val payments = book.settlements.filter { !it.deleted && BookSearch.settlement(book, it, query) }.sortedByDescending { it.date }
     val groups = book.groups.filter { !it.deleted && !it.isNonGroup && BookSearch.group(book, it, query) }
     val friends = book.people.filter { it.id != "self" && BookSearch.person(book, it, query) }
-    val events = book.activity.filter { BookSearch.activity(book, it, query) }.asReversed()
+    val events = book.activity.filter { BookSearch.activity(book, it, query) }.sortedWith(newestActivityFirst)
     val count = expenses.size + payments.size + groups.size + friends.size + events.size
     if (count == 0) {
         item { EmptyState("No matches", "Try an expense, category, person, group or amount. Your records have not changed.") }

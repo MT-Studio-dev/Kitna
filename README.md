@@ -7,11 +7,11 @@
 <p align="center">Split bills in rupees, see who owes whom, and keep a record when friends pay each other back.</p>
 
 <p align="center">
-  <strong><a href="https://github.com/MT-Studio-dev/Kitna/releases/download/v0.8.3/Kitna-0.8.3.apk">Download the Android APK</a></strong>
-  &nbsp;·&nbsp; <a href="https://github.com/MT-Studio-dev/Kitna/releases/tag/v0.8.3">Release notes &amp; checksum</a>
+  <strong><a href="https://github.com/MT-Studio-dev/Kitna/releases/download/v0.8.4/Kitna-0.8.4.apk">Download the Android APK</a></strong>
+  &nbsp;·&nbsp; <a href="https://github.com/MT-Studio-dev/Kitna/releases/tag/v0.8.4">Release notes &amp; checksum</a>
 </p>
 
-<p align="center">Android 8.0 or newer · v0.8.3 release candidate · Created by <a href="https://github.com/MT-Studio-dev">MT Studio</a></p>
+<p align="center">Android 8.0 or newer · v0.8.4 release candidate · Created by <a href="https://github.com/MT-Studio-dev">MT Studio</a></p>
 
 ## A look inside
 
@@ -30,7 +30,7 @@
 
 Download the signed APK above and open it on your Android device. If Android asks, allow installation from the app you used to open the file. To upgrade an existing installation, install over your current copy to keep its records and receipts.
 
-In Kitna, open **Account → Settings → Check for updates**. Turn on **Include preview releases** to receive release candidates. Before switching phones, use **Account → Save a backup** to export your records, history and receipt photos together. [Update and backup guide](docs/UPDATES.md) · [All releases](https://github.com/MT-Studio-dev/Kitna/releases)
+In Kitna, open **Account → Settings → Check for updates**. Turn on **Include preview releases** to receive release candidates. Before switching phones, use **Account → Settings → Save a backup** to export your records, history and receipt photos together. [Update and backup guide](docs/UPDATES.md) · [All releases](https://github.com/MT-Studio-dev/Kitna/releases)
 
 ## Build from source
 

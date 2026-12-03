@@ -43,6 +43,7 @@ import java.io.File
 @Composable fun ReceiptAttachmentPanel(
     photos: List<ReceiptPhoto>,
     onPhotosChange: (List<ReceiptPhoto>) -> Unit,
+    draftId: String,
     enabled: Boolean = true,
     onBusyChange: (Boolean) -> Unit = {}
 ) {
@@ -61,7 +62,7 @@ import java.io.File
             importing = true; reportBusy(true); error = null
             try {
                 require(currentPhotos.size < 10) { "An expense can have up to ten receipt photos." }
-                val photo = storage.importPhoto(uri)
+                val photo = storage.importPhoto(uri, draftId)
                 reportPhotos(currentPhotos + photo)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { error = failure.message ?: "Could not attach this photo." }
@@ -89,7 +90,7 @@ import java.io.File
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("${photos.size} of 10 photos · stored on this device", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (photos.isNotEmpty()) ReceiptTiles(photos, onRemove = { removingId = it }, enabled = enabled && !importing)
+        if (photos.isNotEmpty()) ReceiptTiles(photos, draftId, onRemove = { removingId = it }, enabled = enabled && !importing)
         OutlinedButton(onClick = { launcher.launch(arrayOf("image/*")) }, enabled = enabled && !importing && photos.size < 10, modifier = Modifier.fillMaxWidth()) {
             Text(if (importing) "Attaching photo…" else "Attach receipt photo")
         }
@@ -107,7 +108,7 @@ import java.io.File
     else ReceiptTiles(photos)
 }
 
-@Composable private fun ReceiptTiles(photos: List<ReceiptPhoto>, onRemove: ((String) -> Unit)? = null, enabled: Boolean = true) {
+@Composable private fun ReceiptTiles(photos: List<ReceiptPhoto>, draftId: String? = null, onRemove: ((String) -> Unit)? = null, enabled: Boolean = true) {
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         itemsIndexed(photos, key = { _, photo -> photo.id }) { index, photo ->
@@ -115,7 +116,7 @@ import java.io.File
                 Box(Modifier.size(126.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
                     .clickable(enabled = enabled) { selectedId = photo.id }
                     .semantics { contentDescription = "View receipt ${index + 1}" }, contentAlignment = Alignment.Center) {
-                    ReceiptImage(photo, thumbnail = true)
+                    ReceiptImage(photo, draftId, thumbnail = true)
                 }
                 Text(photo.name, maxLines = 2, style = MaterialTheme.typography.labelSmall)
                 if (onRemove != null) TextButton(onClick = { onRemove(photo.id) }, enabled = enabled,
@@ -123,24 +124,25 @@ import java.io.File
             }
         }
     }
-    photos.firstOrNull { it.id == selectedId }?.let { photo -> ReceiptViewer(photo) { selectedId = null } }
+    photos.firstOrNull { it.id == selectedId }?.let { photo -> ReceiptViewer(photo, draftId) { selectedId = null } }
 }
 
-@Composable private fun ReceiptImage(photo: ReceiptPhoto, thumbnail: Boolean, modifier: Modifier = Modifier) {
+@Composable private fun ReceiptImage(photo: ReceiptPhoto, draftId: String?, thumbnail: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val loaded by produceState<Result<Bitmap>?>(initialValue = null, photo.id, photo.sha256, thumbnail) {
         value = withContext(Dispatchers.IO) {
             runCatching {
                 val storage = ReceiptStore(context)
-                storage.verify(photo)
+                val file = storage.previewFile(photo, draftId)
+                storage.verify(photo, file)
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(storage.fileFor(photo).path, bounds)
+                BitmapFactory.decodeFile(file.path, bounds)
                 val target = if (thumbnail) 256 else ReceiptStore.MAX_EDGE
                 val options = BitmapFactory.Options().apply {
                     inSampleSize = 1
                     while (bounds.outWidth / inSampleSize > target || bounds.outHeight / inSampleSize > target) inSampleSize *= 2
                 }
-                requireNotNull(BitmapFactory.decodeFile(storage.fileFor(photo).path, options)) { "Photo unavailable" }
+                requireNotNull(BitmapFactory.decodeFile(file.path, options)) { "Photo unavailable" }
             }
         }
     }
@@ -152,7 +154,7 @@ import java.io.File
     }
 }
 
-@Composable private fun ReceiptViewer(photo: ReceiptPhoto, onClose: () -> Unit) {
+@Composable private fun ReceiptViewer(photo: ReceiptPhoto, draftId: String?, onClose: () -> Unit) {
     var zoom by remember(photo.id) { mutableFloatStateOf(1f) }
     var offset by remember(photo.id) { mutableStateOf(Offset.Zero) }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -170,7 +172,7 @@ import java.io.File
                         offset = Offset((offset.x + pan.x).coerceIn(-xLimit, xLimit), (offset.y + pan.y).coerceIn(-yLimit, yLimit))
                     }
                 }, contentAlignment = Alignment.Center) {
-                    ReceiptImage(photo, thumbnail = false, modifier = Modifier.graphicsLayer(scaleX = zoom, scaleY = zoom, translationX = offset.x, translationY = offset.y))
+                    ReceiptImage(photo, draftId, thumbnail = false, modifier = Modifier.graphicsLayer(scaleX = zoom, scaleY = zoom, translationX = offset.x, translationY = offset.y))
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Pinch to zoom and drag to read", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)

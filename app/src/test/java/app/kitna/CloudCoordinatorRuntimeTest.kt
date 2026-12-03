@@ -135,6 +135,31 @@ class CloudCoordinatorRuntimeTest {
         try { val cloud=coordinator(store,scope,network);val result=cloud.join("ABCD-EFGH-2345");assertTrue(result.isFailure);assertTrue(result.exceptionOrNull()!!.message!!.contains("15 minutes"));assertEquals(Book(),store.book.value) }
         finally {scope.cancel();store.close()}
     }
+    @Test fun revokedMemberCanDiscardFailedDraftsAndSignOut() = runBlocking {
+        val fixture = fixture()
+        val network = Network(
+            Reply("/rest/v1/rpc/kitna_status", body = """{"ready":true}"""),
+            Reply("/rest/v1/rpc/kitna_apply", 403, """{"code":"42501","message":"Membership ended"}"""),
+            Reply("/rest/v1/rpc/kitna_sync", body = """{"memberGroupIds":[],"groups":[]}""")
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val store = loadBook(fixture.queued)
+        try {
+            val cloud = coordinator(store, scope, network)
+            cloud.sync().getOrThrow()
+            assertTrue(cloud.signOut().isFailure)
+            val group = store.book.value!!.sharedGroups.single()
+            assertTrue(group.revoked)
+            cloud.discardPending(group.groupId).getOrThrow()
+            val restored = store.book.value!!
+            assertTrue(restored.sharedGroups.single().revoked)
+            assertTrue(restored.pendingChanges.isEmpty())
+            assertEquals("Original saved note", restored.expenses.single().notes)
+            cloud.signOut().getOrThrow()
+            assertNull(cloud.state.value.session)
+        } finally { scope.cancel(); store.close() }
+    }
+
     @Test fun firstConflictStopsLaterQueuedEditsWhileRefreshingTheServerSnapshotAndKeepingTheDraft() = runBlocking {
         val fixture = fixture()
         val saved = serverSaved(fixture.initial, "Another member's saved note")

@@ -194,15 +194,15 @@ internal fun sharedInviteToken(input: String): String {
                         }
                         when {
                             anyLink != null && link == null -> Text("This shared group belongs to another signed-in account on this device. Sign in with that account to manage it.", style = MaterialTheme.typography.bodySmall)
-                            link?.revoked == true -> Text("Your access to this shared group has ended. New changes cannot be sent. Ask the group owner for help.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                             link == null -> {
                                 Text("Local group · share this group when your crew is ready.", style = MaterialTheme.typography.bodySmall)
                                 OutlinedButton(onClick = { shareGroupId = group.id }, enabled = !busy && state.ready == true && !group.archived, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Share this group") }
                             }
                             else -> {
-                                Text(if (snapshot == null) "Waiting for the first shared records" else if (pending.isEmpty()) "No changes waiting to send" else "${pending.size} changes waiting to send", style = MaterialTheme.typography.bodySmall, color = if (pending.isEmpty() && snapshot != null) Owed else MaterialTheme.colorScheme.primary)
+                                if (link.revoked) Text("Your access to this group has ended. You can copy your drafts before discarding unsent changes.", style = MaterialTheme.typography.bodySmall)
+                                else Text(if (snapshot == null) "Waiting for the first shared records" else if (pending.isEmpty()) "No changes waiting to send" else "${pending.size} changes waiting to send", style = MaterialTheme.typography.bodySmall, color = if (pending.isEmpty() && snapshot != null) Owed else MaterialTheme.colorScheme.primary)
                                 pending.mapNotNull { it.error }.distinct().forEach { message -> Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-                                pending.filter { it.conflict }.groupBy { "${it.kind}:${it.entityId}" }.values.forEach { drafts ->
+                                pending.filter { link.revoked || it.conflict }.groupBy { "${it.kind}:${it.entityId}" }.values.forEach { drafts ->
                                     val draft = drafts.last()
                                     val remote = snapshot?.records?.find { it.kind == draft.kind && it.id == draft.entityId }?.payload
                                     val local = runCatching { SharedBooks.json.parseToJsonElement(draft.payload).jsonObject }.getOrNull()
@@ -217,49 +217,51 @@ internal fun sharedInviteToken(input: String): String {
                                         }.trim().ifBlank { payload.toString() }
                                     }
                                     HorizontalDivider()
-                                    Text("Saved on the server",fontWeight=FontWeight.Bold)
+                                    Text(if (link.revoked) "Last shared copy" else "Saved on the server",fontWeight=FontWeight.Bold)
                                     Text(summary(remote),style=MaterialTheme.typography.bodyMedium)
                                     Text("Your saved draft",fontWeight=FontWeight.Bold)
                                     val draftText=summary(local)
                                     Text(draftText,style=MaterialTheme.typography.bodyMedium)
                                     TextButton(onClick={
                                         val clipboard=context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        clipboard.setPrimaryClip(ClipData.newPlainText("Kitna expense draft",draftText));notice="Draft copied. You can keep it before choosing the server version."
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("Kitna draft", if (link.revoked) draft.payload else draftText));notice="Draft copied. You can keep it before choosing the server version."
                                     },modifier=Modifier.heightIn(min=48.dp)){Text("Copy my draft")}
                                 }
                                 if (pending.isNotEmpty()) TextButton(onClick = { discardGroupId = group.id }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Discard unsent changes") }
-                                group.members.forEach { personId ->
-                                    val participant = snapshot?.participants?.firstOrNull { it.id == link.people[personId] }
-                                    val active = participant?.active == true
-                                    val connected = active && participant?.userId != null
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text(book.personName(personId), fontWeight = FontWeight.SemiBold)
-                                            Text(if (participant?.active == false) "Removed" else if (connected) "Account connected" else "Not connected yet", style = MaterialTheme.typography.bodySmall)
+                                if (!link.revoked) {
+                                    group.members.forEach { personId ->
+                                        val participant = snapshot?.participants?.firstOrNull { it.id == link.people[personId] }
+                                        val active = participant?.active == true
+                                        val connected = active && participant?.userId != null
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(book.personName(personId), fontWeight = FontWeight.SemiBold)
+                                                Text(if (participant?.active == false) "Removed" else if (connected) "Account connected" else "Not connected yet", style = MaterialTheme.typography.bodySmall)
+                                            }
+                                            if (connected) Glyph("check", color = Owed)
                                         }
-                                        if (connected) Glyph("check", color = Owed)
+                                        if (owner && personId != "self" && participant != null && !connected) {
+                                            OutlinedButton(onClick = { invite(group.id, personId) }, enabled = !busy && state.ready == true, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (active) "Invite ${book.personName(personId)}" else "Reinvite ${book.personName(personId)}") }
+                                        }
+                                        if (owner && personId != "self" && connected) {
+                                            TextButton(onClick = { removingGroupId = group.id; removingPersonId = personId }, enabled = !busy && state.ready == true, modifier = Modifier.heightIn(min = 48.dp)) { Text("Remove ${book.personName(personId)}", color = MaterialTheme.colorScheme.error) }
+                                        }
                                     }
-                                    if (owner && personId != "self" && participant != null && !connected) {
-                                        OutlinedButton(onClick = { invite(group.id, personId) }, enabled = !busy && state.ready == true, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (active) "Invite ${book.personName(personId)}" else "Reinvite ${book.personName(personId)}") }
+                                    if (owner && group.kind == "Direct") GroupInviteCard(book, group, vm, onBack)
+                                    else if (owner) {
+                                        OutlinedButton(onClick = { showCode(group.id) }, enabled = !busy && state.invitationsReady && !group.archived, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Show group code") }
+                                        OutlinedButton(onClick = { invite(group.id, null) }, enabled = !busy && state.invitationsReady && !group.archived, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Add friend by email") }
+                                        TextButton(onClick = { revokingGroupId = group.id }, enabled = !busy && state.ready == true, modifier = Modifier.heightIn(min = 48.dp)) { Text("Revoke pending invitations") }
+                                    } else {
+                                        Text("The group owner manages invitations.", style = MaterialTheme.typography.bodySmall)
                                     }
-                                    if (owner && personId != "self" && connected) {
-                                        TextButton(onClick = { removingGroupId = group.id; removingPersonId = personId }, enabled = !busy && state.ready == true, modifier = Modifier.heightIn(min = 48.dp)) { Text("Remove ${book.personName(personId)}", color = MaterialTheme.colorScheme.error) }
-                                    }
+                                        val ownParticipant = snapshot?.participants?.firstOrNull { it.id == link.myParticipantId }
+                                        if (ownParticipant?.active == true && ownParticipant.userId == session.id) {
+                                            if (owner) Text("When you leave, ownership passes to another joined friend. At least one other friend must have joined first.", style = MaterialTheme.typography.bodySmall)
+                                            if (pending.isNotEmpty()) Text("Sync or discard your pending changes before leaving.", style = MaterialTheme.typography.bodySmall)
+                                            OutlinedButton(onClick = { leavingGroupId = group.id }, enabled = !busy && state.ready == true && pending.isEmpty(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Leave group") }
+                                        }
                                 }
-                                if (owner && group.kind == "Direct") GroupInviteCard(book, group, vm, onBack)
-                                else if (owner) {
-                                    OutlinedButton(onClick = { showCode(group.id) }, enabled = !busy && state.invitationsReady && !group.archived, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Show group code") }
-                                    OutlinedButton(onClick = { invite(group.id, null) }, enabled = !busy && state.invitationsReady && !group.archived, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Add friend by email") }
-                                    TextButton(onClick = { revokingGroupId = group.id }, enabled = !busy && state.ready == true, modifier = Modifier.heightIn(min = 48.dp)) { Text("Revoke pending invitations") }
-                                } else {
-                                    Text("The group owner manages invitations.", style = MaterialTheme.typography.bodySmall)
-                                }
-                                    val ownParticipant = snapshot?.participants?.firstOrNull { it.id == link.myParticipantId }
-                                    if (ownParticipant?.active == true && ownParticipant.userId == session.id) {
-                                        if (owner) Text("When you leave, ownership passes to another joined friend. At least one other friend must have joined first.", style = MaterialTheme.typography.bodySmall)
-                                        if (pending.isNotEmpty()) Text("Sync or discard your pending changes before leaving.", style = MaterialTheme.typography.bodySmall)
-                                        OutlinedButton(onClick = { leavingGroupId = group.id }, enabled = !busy && state.ready == true && pending.isEmpty(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Leave group") }
-                                    }
                             }
                         }
                     }

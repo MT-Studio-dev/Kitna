@@ -96,18 +96,36 @@ class BookBackup(context: Context, private val store: LocalStore) {
             val photos = referencedPhotos(book)
             require(stagedPhotos.keys == photos.map { it.id }.toSet()) { "The backup is missing a receipt photo or contains an unreferenced image." }
             photos.forEach { photo -> receipts.verify(photo, stagedPhotos.getValue(photo.id)) }
-            // Validate all collisions before installing anything: no existing local
-            // image is ever overwritten with different bytes under the same ID.
             withContext(NonCancellable) {
                 ReceiptStore.withFileLock {
+                    val localPhotos = store.book.value?.let(::referencedPhotos).orEmpty().associateBy { it.id }
+                    val originals = mutableMapOf<File, File>()
                     try {
-                        photos.forEach { photo -> if (receipts.fileFor(photo).exists()) receipts.verify(photo) }
-                        photos.forEach { photo -> if (receipts.install(photo, stagedPhotos.getValue(photo.id))) installed += receipts.fileFor(photo) }
+                        for (photo in photos) {
+                            val destination = receipts.fileFor(photo)
+                            val previous = localPhotos[photo.id]
+                            require(previous == null || previous.sha256 == photo.sha256) { "A receipt identifier refers to different photo data." }
+                            if (destination.isFile) {
+                                try {
+                                    receipts.verify(photo)
+                                    continue
+                                } catch (invalid: IllegalArgumentException) {
+                                    if (previous?.sha256 != photo.sha256) throw invalid
+                                }
+                                val original = File(staging, "${photo.id}.original")
+                                destination.copyTo(original)
+                                originals[destination] = original
+                            }
+                            if (receipts.install(photo, stagedPhotos.getValue(photo.id), repair = destination in originals)) installed += destination
+                        }
                         store.replace(book)
                     } catch (failure: Throwable) {
                         // Roll back while holding the same file lock as install.
                         // Another restore/reset cannot reference these files yet.
                         installed.forEach { it.delete() }
+                        originals.forEach { (destination, original) ->
+                            java.nio.file.Files.move(original.toPath(), destination.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                        }
                         throw failure
                     }
                 }

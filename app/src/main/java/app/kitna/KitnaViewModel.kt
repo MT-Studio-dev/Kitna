@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.kitna.core.*
+import app.kitna.data.AppUpdates
+import app.kitna.data.ReceiptStore
 import app.kitna.data.LocalStore
 import app.kitna.data.CloudCoordinator
 import app.kitna.data.KitnaRuntime
@@ -20,6 +22,7 @@ import kotlinx.coroutines.sync.withLock
 
 class KitnaViewModel(application: Application) : AndroidViewModel(application) {
     private val runtime = KitnaRuntime.get(application)
+    internal val appUpdates by lazy { AppUpdates(getApplication(), viewModelScope).also { it.initialize() } }
     val store = runtime.store
     val cloud = runtime.cloud
     val book = store.book
@@ -35,9 +38,21 @@ class KitnaViewModel(application: Application) : AndroidViewModel(application) {
         catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { DiagnosticLog.failure("load_records", failure); error.value = "Could not load your records. Your stored data has been kept. ${failure.message.orEmpty()}" }
     } }
-    private suspend fun mutate(captureQueued: ((Book) -> Unit)? = null, transform: (Book) -> Book): Result<Unit> = commandMutex.withLock {
+    private suspend fun mutate(
+        captureQueued: ((Book) -> Unit)? = null,
+        draftId: String? = null,
+        newPhotos: List<ReceiptPhoto> = emptyList(),
+        transform: (Book) -> Book
+    ): Result<Unit> = commandMutex.withLock {
         mutableSaving.value = true
-        try { store.update { current -> SharedBooks.queueChanges(current, transform(current), cloud.state.value.session?.id).also { queued -> captureQueued?.invoke(queued) } }; cloud.requestSync(); Result.success(Unit) }
+        try {
+            val commit: suspend () -> Unit = {
+                store.update { current -> SharedBooks.queueChanges(current, transform(current), cloud.state.value.session?.id).also { captureQueued?.invoke(it) } }
+            }
+            if (draftId == null) commit() else ReceiptStore(getApplication()).saveDraft(draftId, newPhotos, commit)
+            cloud.requestSync()
+            Result.success(Unit)
+        }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { DiagnosticLog.failure("save_records", failure); Result.failure(failure) }
         finally { mutableSaving.value = false }
@@ -65,9 +80,10 @@ class KitnaViewModel(application: Application) : AndroidViewModel(application) {
         if (book.value?.sharedGroups?.any { it.groupId == id } == true) return cloud.setGroupDeleted(id, false)
         return mutate { BookActions.restoreGroup(it, id) }
     }
-    suspend fun saveExpense(expense: Expense, original: Expense? = null) = mutate {
+    suspend fun saveExpense(expense: Expense, original: Expense? = null, draftId: String? = null, nonGroupMembers: Set<String>? = null) =
+        mutate(draftId = draftId, newPhotos = expense.receipts - original?.receipts.orEmpty().toSet()) {
         require(original==null || it.sharedGroups.none { link -> link.groupId==expense.groupId } || it.expenses.find { e -> e.id==expense.id }==original) { "This expense changed on another phone. Your draft is kept; reopen the latest expense before saving." }
-        BookActions.saveExpense(it, expense)
+        if (nonGroupMembers == null) BookActions.saveExpense(it, expense) else BookActions.saveNonGroupExpense(it, expense, nonGroupMembers)
     }
     suspend fun deleteExpense(expense: Expense): Result<ExpenseDeletionToken> {
         var deletedOriginal: Expense? = null
@@ -108,7 +124,7 @@ class KitnaViewModel(application: Application) : AndroidViewModel(application) {
         var resultId = ""
         return mutate { current -> BookActions.nonGroupLedger(current, participantIds).let { resultId = it.second; it.first } }.map { resultId }
     }
-    suspend fun saveNonGroupExpense(expense: Expense, participantIds: Set<String>) = mutate { BookActions.saveNonGroupExpense(it, expense, participantIds) }
+    suspend fun saveNonGroupExpense(expense: Expense, participantIds: Set<String>) = saveExpense(expense, nonGroupMembers = participantIds)
     suspend fun addGroupMembers(groupId: String, personIds: Set<String>): Result<Unit> {
         if (book.value?.sharedGroups?.any { it.groupId == groupId } == true) return cloud.addMembers(groupId, personIds)
         return mutate { BookActions.addLocalGroupMembers(it, groupId, personIds) }
