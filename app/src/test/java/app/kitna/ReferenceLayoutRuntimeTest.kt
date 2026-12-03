@@ -50,7 +50,7 @@ class ReferenceLayoutRuntimeTest {
             when(route.value) {
                 "settings" -> SettingsScreen("Dark",{}, {}, {}, {}, {}, {}, {route.value="account"}, {route.value="notifications"})
                 "notifications" -> NotificationSettingsScreen { route.value="settings" }
-                else -> LazyColumn(Modifier.fillMaxSize()) { accountContent(book,"Dark",{}, {}, {}, {}, {}, {}, {}, {},sessionEmail="manu@example.com",onSettings={route.value="settings"},onLogout={},onShared={}) }
+                else -> LazyColumn(Modifier.fillMaxSize()) { accountContent(book,"Dark",{}, {}, {}, {}, {}, {}, {}, {},sessionEmail="manu@example.com",onSettings={route.value="settings"},onLogout={},onSignIn={}) }
             }
         } } }
         compose.onNodeWithText("Save a backup").assertDoesNotExist()

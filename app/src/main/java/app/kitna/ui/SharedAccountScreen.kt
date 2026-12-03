@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.kitna.KitnaViewModel
 import app.kitna.core.Book
-import app.kitna.core.isNonGroup
 import app.kitna.core.SharedBooks
 import app.kitna.data.InvitationLinks
 import kotlinx.serialization.json.*
@@ -48,7 +47,7 @@ internal fun sharedInviteToken(input: String): String {
     return token
 }
 
-@Composable fun SharedAccountScreen(book: Book, vm: KitnaViewModel, initialGroupId: String? = null, onBack: () -> Unit) {
+@Composable fun SharedAccountScreen(book: Book, vm: KitnaViewModel, initialGroupId: String? = null, joining: Boolean = false, onBack: () -> Unit) {
     val state by vm.cloud.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -73,7 +72,8 @@ internal fun sharedInviteToken(input: String): String {
     var revokingGroupId by rememberSaveable { mutableStateOf<String?>(null) }
     val session = state.session
     val busy = state.busy || localBusy
-    val groups = book.groups.filter { !it.isNonGroup || it.id == initialGroupId }.sortedWith(compareByDescending<app.kitna.core.Group> { it.id == initialGroupId }.thenBy { it.name.lowercase() })
+    val groupToManage = book.groups.find { it.id == initialGroupId }
+    val title = if (joining) "Join group" else if (initialGroupId != null) "Sharing and sync" else "Google account"
     BackHandler { if (!busy) onBack() }
     LaunchedEffect(state.pendingInvite) { state.pendingInvite?.let { joinInput = it } }
 
@@ -122,9 +122,8 @@ internal fun sharedInviteToken(input: String): String {
         }
     }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Shared groups") }, navigationIcon = { ActionIcon("back", "Back") { if (!busy) onBack() } }) }) { padding ->
+    Scaffold(topBar = { TopAppBar(title = { Text(title) }, navigationIcon = { ActionIcon("back", "Back") { if (!busy) onBack() } }) }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            item { MangaChapter("YOUR CONNECTED CREW", "SAME TRIP. EVERY PHONE.") }
             item {
                 MangaPanel {
                     if (session == null) {
@@ -156,11 +155,11 @@ internal fun sharedInviteToken(input: String): String {
             state.message?.takeIf { it != error }?.let { text -> item { Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodySmall) } }
             notice?.let { text -> item { Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.primary) } }
             if (session != null) {
-                if (state.incomingGroups.isNotEmpty()) item { Text("Group invitations", style = MaterialTheme.typography.titleLarge) }
-                items(state.incomingGroups, key = { "group-invite:${it.groupId}" }) { invitation ->
+                if (joining && state.incomingGroups.isNotEmpty()) item { Text("Group invitations", style = MaterialTheme.typography.titleLarge) }
+                if (joining) items(state.incomingGroups, key = { "group-invite:${it.groupId}" }) { invitation ->
                     ListItem(headlineContent = { Text(invitation.name) }, supportingContent = { Text("Invited to your verified email") }, trailingContent = { TextButton({ run({ vm.cloud.acceptGroupEmail(invitation.groupId) }) }, enabled = !busy) { Text("Join group") } })
                 }
-                item {
+                if (joining) item {
                     MangaPanel {
                         Text("Join a friend's group", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                         Text("Paste an invitation link or enter a 12-character group code.", style = MaterialTheme.typography.bodySmall)
@@ -178,15 +177,14 @@ internal fun sharedInviteToken(input: String): String {
                         }, enabled = !busy && state.ready == true && joinInput.isNotBlank(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Join group") }
                     }
                 }
-                item { Text("Your group connections", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge) }
-                if (groups.isEmpty()) item { Text("Create a group from Groups, or paste an invitation above.") }
-                items(groups, key = { it.id }) { group ->
+                if (groupToManage != null) item(key = groupToManage.id) {
+                    val group = groupToManage
                     val anyLink = book.sharedGroups.firstOrNull { it.groupId == group.id }
                     val link = anyLink?.takeIf { it.accountId == session.id }
                     val snapshot = link?.snapshot
                     val owner = snapshot?.group?.ownerId == session.id
                     val pending = book.pendingChanges.filter { it.groupId == group.id && it.accountId == session.id }
-                    MangaPanel(color = if (group.id == initialGroupId) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface) {
+                    MangaPanel {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             GroupAvatar(group, 44)
                             Column(Modifier.weight(1f)) {

@@ -107,11 +107,34 @@ import app.kitna.core.*
     }
     val title = if (!choosingPeople) "Select a balance to settle" else if (payer == null) "Select payer" else "Select recipient"
     NavigationScreen(title, back) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            GroupAvatar(group, 48)
+            Column(Modifier.weight(1f)) {
+                Text(group.name, style = MaterialTheme.typography.titleLarge)
+                Text(if (choosingPeople) "Choose who ${if (payer == null) "made" else "received"} the payment"
+                    else "${debts.size} outstanding ${if (debts.size == 1) "balance" else "balances"}",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         if (!choosingPeople) {
             debts.forEach { debt ->
-                ListItem(modifier = Modifier.clickable { onPair(debt.from, debt.to) },
-                    headlineContent = { Text("${book.personName(debt.from)} owes ${book.personName(debt.to)}") },
-                    trailingContent = { Text(money(debt.amount)) })
+                OutlinedCard(onClick = { onPair(debt.from, debt.to) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(16.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Avatar(book.personName(debt.from), size = 40)
+                        Column(Modifier.weight(1f)) {
+                            Text("${book.personName(debt.from)} owes ${book.personName(debt.to)}",
+                                style = MaterialTheme.typography.bodyMedium)
+                            Text(money(debt.amount), style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.primary)
+                        }
+                        Glyph("chevron")
+                    }
+                }
             }
             TextButton({ manual = true }, Modifier.padding(horizontal = 16.dp)) { Text("Choose another payment") }
         } else {

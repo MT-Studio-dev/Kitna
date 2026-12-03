@@ -18,8 +18,8 @@ android {
         applicationId = "app.kitna"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "0.8.2"
+        versionCode = 16
+        versionName = "0.8.3"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

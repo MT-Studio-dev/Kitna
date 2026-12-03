@@ -28,6 +28,36 @@ class InteractionNavigationRuntimeTest {
         runBlocking { vm.store.replace(BookActions.saveExpense(book, expense)) }
         compose.waitForIdle()
     }
+    @Test fun pullingDownRefreshesGroupsFromStorage() {
+        seed()
+        val otherStore = app.kitna.data.LocalStore(compose.activity)
+        try {
+            runBlocking {
+                val book = vm.book.value!!
+                otherStore.replace(book.copy(groups = book.groups.map { it.copy(name = "Updated weekend") }))
+            }
+        } finally { otherStore.close() }
+        compose.onNodeWithText("Weekend").assertIsDisplayed()
+        compose.onNode(hasScrollToNodeAction()).performTouchInput { swipeDown() }
+        compose.waitUntil(10_000) { vm.book.value?.groups?.singleOrNull()?.name == "Updated weekend" }
+        compose.onNodeWithText("Updated weekend").assertIsDisplayed()
+    }
+
+    @Test fun sharingOpensFromGroupSettingsAndJoinRemainsOnGroups() {
+        seed()
+        compose.onNodeWithText("Weekend").performClick()
+        compose.onNodeWithContentDescription("Group settings").performClick()
+        compose.onNodeWithText("Sharing and sync").performScrollTo().performClick()
+        compose.onNodeWithText("Continue with Google").assertExists()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Group settings").assertExists()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Join group").performClick()
+        compose.onNodeWithText("Join group").assertIsDisplayed()
+        compose.onNodeWithText("Continue with Google").assertExists()
+    }
+
     @Test fun groupDebtSelectionRecordsTheChosenPaymentAndActivityOpensIt() {
         seed()
         compose.onNodeWithText("Weekend").performClick()

@@ -1,5 +1,7 @@
 package app.kitna.data
 
+import android.app.Activity
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
@@ -102,7 +104,7 @@ internal class AppUpdates(context: Context, private val scope: CoroutineScope, p
         if (busy) return
         operation = scope.launch {
             val restored = withContext(Dispatchers.IO) {
-                directory.listFiles()?.filter { it.isFile && it.name.startsWith("kitna-update-") && it.name.endsWith(".part") }?.forEach { it.delete() }
+                directory.listFiles()?.filter { it.isFile && it.name.startsWith("kitna-update-") && (it.name.endsWith(".part") || it.name.endsWith(".apk")) }?.forEach { it.delete() }
                 runCatching {
                     val raw = preferences.getString("ready_release", null) ?: return@runCatching null
                     val release = AppRelease.parse(raw, allowPreview = includePreviews)
@@ -110,6 +112,7 @@ internal class AppUpdates(context: Context, private val scope: CoroutineScope, p
                     val hash = preferences.getString("ready_hash", null) ?: error("Missing checksum.")
                     verify(apk, release, hash)
                     readyHash = hash
+                    releaseSource = raw
                     release
                 }.getOrElse { clearReady(); null }
             }
@@ -172,7 +175,8 @@ internal class AppUpdates(context: Context, private val scope: CoroutineScope, p
             try {
                 val hash = withContext(Dispatchers.IO) {
                     directory.mkdirs()
-                    val part = File.createTempFile("kitna-update-", ".part", directory)
+                    // Android inspects the archive before it becomes the saved update.
+                    val part = File.createTempFile("kitna-update-", ".apk", directory)
                     try {
                         val expectedHash = release.sha256 ?: AppRelease.checksum(UpdateHttp.readText(requireNotNull(release.checksumUrl), 4096), release.assetName)
                         downloadTo(release, part) { value -> withContext(Dispatchers.Main.immediate) { state = state.copy(progress = value) } }
@@ -194,7 +198,8 @@ internal class AppUpdates(context: Context, private val scope: CoroutineScope, p
                 state = AppUpdateState(UpdatePhase.READY, release)
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
-                state = AppUpdateState(UpdatePhase.AVAILABLE, release, message = "Download failed. ${failure.message ?: "Please try again."}")
+                state = AppUpdateState(UpdatePhase.AVAILABLE, release, message = if (state.phase == UpdatePhase.VERIFYING)
+                    "Update verification failed. ${failure.message.orEmpty()}" else "Download failed. ${failure.message ?: "Please try again."}")
             }
         }
     }
@@ -210,7 +215,7 @@ internal class AppUpdates(context: Context, private val scope: CoroutineScope, p
         }
     }
 
-    fun install(context: Context, requestPermission: (Intent) -> Unit) {
+    fun install(openInstaller: (Intent) -> Unit, requestPermission: (Intent) -> Unit) {
         if (busy || state.phase != UpdatePhase.READY) return
         if (!app.packageManager.canRequestPackageInstalls()) {
             waitingForPermission = true
@@ -219,18 +224,19 @@ internal class AppUpdates(context: Context, private val scope: CoroutineScope, p
                 .onFailure { waitingForPermission = false; preferences.edit().putBoolean("waiting_for_permission", false).apply(); state = state.copy(message = "Open Android settings and allow Kitna to install app updates.") }
             return
         }
-        launchInstaller(context)
+        launchInstaller(openInstaller)
     }
 
-    fun returnedFromPermission(context: Context) {
+    fun returnedFromPermission(openInstaller: (Intent) -> Unit) {
         if (!waitingForPermission || busy || state.phase != UpdatePhase.READY) return
         waitingForPermission = false
         preferences.edit().putBoolean("waiting_for_permission", false).apply()
-        if (app.packageManager.canRequestPackageInstalls()) launchInstaller(context)
+        if (app.packageManager.canRequestPackageInstalls()) launchInstaller(openInstaller)
         else state = state.copy(message = "Update installation is not allowed yet. Tap Install update to allow it in Android settings.")
     }
 
-    private fun launchInstaller(context: Context) {
+    @Suppress("DEPRECATION")
+    private fun launchInstaller(openInstaller: (Intent) -> Unit) {
         if (busy || state.phase != UpdatePhase.READY) return
         val release = state.release ?: return
         operation = scope.launch {
@@ -246,13 +252,27 @@ internal class AppUpdates(context: Context, private val scope: CoroutineScope, p
                     return@launch
                 }
                 val uri = FileProvider.getUriForFile(app, "${app.packageName}.updates", apk)
-                context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true))
+                openInstaller(Intent(Intent.ACTION_INSTALL_PACKAGE, uri).apply {
+                    clipData = ClipData.newRawUri("Kitna update", uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    putExtra(Intent.EXTRA_RETURN_RESULT, true)
+                })
                 state = state.copy(phase = UpdatePhase.READY, message = "Complete the update in Android's installer. Your Kitna records stay on this phone.")
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
                 state = state.copy(phase = UpdatePhase.READY, message = "Could not open the update. ${failure.message ?: "Please try again."}")
             }
+        }
+    }
+
+    fun installerFinished(resultCode: Int, detail: String?) {
+        if (state.phase != UpdatePhase.READY) return
+        when (resultCode) {
+            Activity.RESULT_OK -> initialize()
+            Activity.RESULT_CANCELED -> state = state.copy(message = "Installation was closed. Tap Install update to try again.")
+            else -> state = state.copy(message = "Android could not install the update. " +
+                (detail?.takeIf { it.isNotBlank() } ?: "Check available storage and whether app installation is allowed.") +
+                " Tap Install update to retry.")
         }
     }
 

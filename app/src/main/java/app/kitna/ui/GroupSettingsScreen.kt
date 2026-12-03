@@ -46,6 +46,10 @@ import kotlinx.coroutines.launch
             item { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
             item { SectionLabel("Group members") }
             item { ListItem(headlineContent = { Text("Add members") }, supportingContent = { Text(if (link != null && !canDelete) "Only the group owner can add members" else "${book.activeMemberIds(group).size} included in new expenses") }, leadingContent = { Glyph("add", color = MaterialTheme.colorScheme.primary) }, trailingContent = { Glyph("chevron") }, modifier = Modifier.clickable(enabled = canManage && !busy) { addingMembers = true }.heightIn(min = 64.dp)) }
+            item { ListItem(headlineContent = { Text("Sharing and sync") },
+                supportingContent = { Text(if (link == null) "Share this group with friends" else "Manage access and review pending changes") },
+                leadingContent = { Glyph("groups") }, trailingContent = { Glyph("chevron") },
+                modifier = Modifier.clickable(onClick = onMembers).heightIn(min = 64.dp)) }
             item { GroupInviteCard(book, group, vm, onMembers, compact = true) }
             items(group.members, key = { it }) { id ->
                 val person = book.people.first { it.id == id }

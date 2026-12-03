@@ -2,7 +2,11 @@
 
 Kitna is MT Studio's Android expense tracker. Keep local records without an account, or sign in with Google to collaborate on selected expense ledgers through Supabase. Kitna records external repayments; it does not move money or verify bank transfers.
 
-**Download** [Kitna v0.8.2 release candidate APK](https://github.com/MT-Studio-dev/Kitna/releases/download/v0.8.2/Kitna-0.8.2.apk) · [Release notes and checksum](https://github.com/MT-Studio-dev/Kitna/releases/tag/v0.8.2)
+**Download** [Kitna v0.8.3 release candidate APK](https://github.com/MT-Studio-dev/Kitna/releases/download/v0.8.3/Kitna-0.8.3.apk) · [Release notes and checksum](https://github.com/MT-Studio-dev/Kitna/releases/tag/v0.8.3)
+
+## Candidate 0.8.3
+
+Pull down on Groups to refresh, manage sharing from Group settings, and retry a verified app update after the installer closes. Settle up highlights the payment amount and both people, and the payer and split controls in Add expense now have visible outlines. [0.8.3 release notes](docs/releases/v0.8.3.md)
 
 ## Candidate 0.8.2
 
@@ -54,7 +58,7 @@ See [the v0.7.1 release notes](docs/releases/v0.7.1.md), [feature matrix](docs/F
 3. Tap **you** to change payer or enter several contributions. Tap **equally** for equal, exact, percentage, shares or adjustment splits and participant exclusions. Every allocation reconciles in integer paise.
 4. Use **Add friends** for name-only people, selected contacts and invitations. In a group, **Settings -> Add members** lets you select several people in one action.
 5. Sharing a ledger requires Google sign-in and internet. Invite links/code acceptance opens the authorized group. Incoming friend and group invitations appear on Friends and Groups for explicit acceptance.
-6. Offline local records remain usable. Shared edits save locally with durable retryable operations. Review retained pending/conflicting drafts in Shared groups when another member changes the same record.
+6. Offline local records remain usable. Shared edits save locally with durable retryable operations. Review retained pending/conflicting drafts under Group settings → Sharing and sync when another member changes the same record.
 7. Export complete ZIP backups from Account. Sign out before restoring or erasing this device's book. Restores create local records and do not replay cloud commands.
 
 ## Backend and invitation setup

@@ -132,19 +132,13 @@ internal fun LazyListScope.reportsContent(book:Book,expenses:List<Expense>,filte
     item{SectionLabel("Spending by person")}
     items(book.people){person->val amount=selected.sumOf{it.shares[person.id]?:0};ListItem(leadingContent={Avatar(person.name,size=36)},headlineContent={Text(person.name)},trailingContent={Text(money(amount))})}
 }
-internal fun LazyListScope.accountContent(book:Book,theme:String,onTheme:(String)->Unit,onProfile:()->Unit,onReports:()->Unit,onCsv:()->Unit,onBackup:()->Unit,onRestore:()->Unit,onTrash:()->Unit,onErase:()->Unit,onHelp:(()->Unit)?=null,onAbout:(()->Unit)?=null,sessionEmail:String?=null,onSettings:(()->Unit)?=null,onLogout:(()->Unit)?=null,onShared:(()->Unit)?=null){
+internal fun LazyListScope.accountContent(book:Book,theme:String,onTheme:(String)->Unit,onProfile:()->Unit,onReports:()->Unit,onCsv:()->Unit,onBackup:()->Unit,onRestore:()->Unit,onTrash:()->Unit,onErase:()->Unit,onHelp:(()->Unit)?=null,onAbout:(()->Unit)?=null,sessionEmail:String?=null,onSettings:(()->Unit)?=null,onLogout:(()->Unit)?=null,onSignIn:(()->Unit)?=null){
     item{Row(Modifier.fillMaxWidth().padding(20.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){
         Avatar(book.personName("self"),size=64)
         Column(Modifier.weight(1f)){Text(book.personName("self"),style=MaterialTheme.typography.titleLarge);Text(sessionEmail?:"Local expense book",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
         TextButton(onProfile){Text("Edit")}
     }}
-    if(onShared!=null)item{Column(Modifier.padding(horizontal=16.dp,vertical=16.dp)){
-        MangaPanel(color=MaterialTheme.colorScheme.primaryContainer){
-            Text("Everyone's on the same page",style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.onPrimaryContainer)
-            Text("Shared groups, receipts and reports. Every feature is free.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onPrimaryContainer)
-            Button(onShared,Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(if(sessionEmail==null)"Shared groups & Google sign-in" else "Manage shared groups")}
-        }
-    }}
+    if(sessionEmail==null && onSignIn!=null)item{AccountRow("Continue with Google","Sign in to your Kitna account","account",onSignIn)}
     item{SectionLabel("Preferences")}
     item{AccountRow("Spending insights","Categories, months and people","report",onReports)}
     if(onSettings!=null)item{AccountRow("Settings","Appearance, notifications and your data","filter",onSettings)}

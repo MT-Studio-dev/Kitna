@@ -176,7 +176,7 @@ private fun repaymentSuggestion(book: Book, group: Group?, friendId: String?, fr
         }
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            TextButton(onClick = { sheet = "context" }, enabled = original == null && !busy, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Choose repayment context" }) {
+            OutlinedButton(onClick = { sheet = "context" }, enabled = original == null && !busy, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Choose repayment context" }) {
                 Glyph(if (group?.isNonGroup != false) "friends" else "groups", color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(8.dp))
                 Text(if (group == null) "Choose friend or group" else if (group.isNonGroup) "With ${group.members.filter { it != "self" }.joinToString { book.personName(it) }}" else group.name, maxLines = 2)
@@ -185,15 +185,14 @@ private fun repaymentSuggestion(book: Book, group: Group?, friendId: String?, fr
             RepaymentProblem(error.takeIf { errorField == "context" })
             if (friendId != null) Text("Across all groups and direct expenses", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (currentBasis?.let { val net = FriendSettlements.net(it); net > Accounting.MAX_AMOUNT || net < -Accounting.MAX_AMOUNT } == true) Text("Record up to ${money(Accounting.MAX_AMOUNT)} per payment; the remaining balance stays open.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
-                TextButton(onClick = { sheet = "from" }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Choose who paid" }) { Text(if (from == "self") "You" else book.personName(from), style = MaterialTheme.typography.titleMedium) }
-                Text("paid", Modifier.padding(vertical = 14.dp))
-                TextButton(onClick = { sheet = "to" }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Choose who received payment" }) { Text(if (to.isBlank()) "Choose person" else if (to == "self") "you" else book.personName(to), style = MaterialTheme.typography.titleMedium) }
-            }
-            RepaymentProblem(error.takeIf { errorField == "people" })
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("₹", Modifier.width(40.dp), style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextField(amount, { amount = it; manualAmount = true; pendingPlanJson = null; clearError("amount") }, Modifier.weight(1f).focusRequester(amountFocus).semantics { if (errorField == "amount") error?.let { semanticError(it) } }, label = { Text("Amount · ₹") }, placeholder = { Text("0.00") }, singleLine = true, isError = errorField == "amount", supportingText = if (errorField == "amount") ({ RepaymentProblem(error) }) else null, textStyle = MaterialTheme.typography.headlineLarge.copy(fontSize = 40.sp, fontWeight = FontWeight.Medium), colors = TextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.background, unfocusedContainerColor = MaterialTheme.colorScheme.background, errorContainerColor = MaterialTheme.colorScheme.background), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }))
+            MangaPanel(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                OutlinedTextField(amount, { amount = it; manualAmount = true; pendingPlanJson = null; clearError("amount") }, Modifier.fillMaxWidth().focusRequester(amountFocus).semantics { if (errorField == "amount") error?.let { semanticError(it) } }, label = { Text("Amount · ₹") }, placeholder = { Text("0.00") }, singleLine = true, isError = errorField == "amount", supportingText = if (errorField == "amount") ({ RepaymentProblem(error) }) else null, textStyle = MaterialTheme.typography.headlineLarge.copy(fontSize = 36.sp, fontWeight = FontWeight.Medium), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }))
+                RepaymentParty("Paid by", if (from == "self") "You" else book.personName(from),
+                    "Choose who paid", !busy) { sheet = "from" }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                RepaymentParty("Paid to", if (to.isBlank()) "Choose person" else if (to == "self") "You" else book.personName(to),
+                    "Choose who received payment", !busy) { sheet = "to" }
+                RepaymentProblem(error.takeIf { errorField == "people" })
             }
             if (staleBasis) {
                 Text("Balances changed while you were editing.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
@@ -257,3 +256,17 @@ private fun repaymentSuggestion(book: Book, group: Group?, friendId: String?, fr
 }
 
 @Composable private fun RepaymentProblem(message: String?) { if (message != null) Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Assertive; semanticError(message) }, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+
+@Composable private fun RepaymentParty(label: String, name: String, description: String, enabled: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
+        .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+        .semantics { contentDescription = description },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Avatar(name, size = 40)
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(name, style = MaterialTheme.typography.titleMedium)
+        }
+        Glyph("chevron", color = MaterialTheme.colorScheme.primary)
+    }
+}

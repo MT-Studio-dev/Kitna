@@ -33,7 +33,7 @@ class AppUpdateInstallationRecoveryTest {
         AppUpdates::class.java.getDeclaredField("readyHash").apply { isAccessible = true }.set(updates, "a".repeat(64))
         shadowOf(context.packageManager).setCanRequestPackageInstalls(true)
         try {
-            updates.install(context) { fail("An allowed source should not launch permission settings.") }
+            updates.install({ fail("An incomplete file must never reach the installer.") }) { fail("An allowed source should not launch permission settings.") }
             withTimeout(5000) { while (updates.state.phase != UpdatePhase.AVAILABLE) delay(10) }
             assertEquals(release, updates.state.release)
             assertTrue(updates.state.message.orEmpty().contains("Download it again"))

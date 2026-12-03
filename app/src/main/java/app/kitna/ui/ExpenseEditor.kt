@@ -276,11 +276,13 @@ internal fun expenseAllocations(total: Long, people: Set<String>, mode: String, 
                 Text("₹", Modifier.width(48.dp), fontSize = 34.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextField(amount, { amount = it; clearProblem("amount") }, Modifier.weight(1f).focusRequester(amountFocus).semantics { if (problemField == "amount") problem?.let { semanticError(it) } }, label = { Text("Total amount") }, placeholder = { Text("0.00") }, textStyle = MaterialTheme.typography.headlineLarge.copy(fontSize = 42.sp, fontWeight = FontWeight.Medium), singleLine = true, isError = problemField == "amount", supportingText = if (problemField == "amount") ({ EntryProblem(problem) }) else null, colors = entryFieldColors(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }))
             }
-            FlowRow(Modifier.fillMaxWidth().padding(start = 4.dp), verticalArrangement = Arrangement.Center, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            FlowRow(Modifier.fillMaxWidth().padding(start = 4.dp), verticalArrangement = Arrangement.Center, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Paid by", Modifier.padding(vertical = 14.dp))
-                TextButton(onClick = { sheet = "payers" }, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Choose payer" }) { Text(if (multiple) "multiple people" else if (payer == "self") "you" else personName(payer), fontWeight = FontWeight.SemiBold) }
+                OutlinedButton(onClick = { sheet = "payers" }, enabled = !busy,
+                    shape = MaterialTheme.shapes.small, contentPadding = PaddingValues(horizontal = 12.dp), modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Choose payer" }) { Text(if (multiple) "multiple people" else if (payer == "self") "you" else personName(payer), fontWeight = FontWeight.SemiBold) }
                 Text("and split", Modifier.padding(vertical = 14.dp))
-                TextButton(onClick = { sheet = "split" }, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Choose split method" }) { Text(when(mode) { "Equal" -> "equally"; "Exact amounts" -> "by amount"; "Percentages" -> "by percentage"; "Shares" -> "by shares"; else -> "with adjustments" }, fontWeight = FontWeight.SemiBold) }
+                OutlinedButton(onClick = { sheet = "split" }, enabled = !busy,
+                    shape = MaterialTheme.shapes.small, contentPadding = PaddingValues(horizontal = 12.dp), modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Choose split method" }) { Text(when(mode) { "Equal" -> "equally"; "Exact amounts" -> "by amount"; "Percentages" -> "by percentage"; "Shares" -> "by shares"; else -> "with adjustments" }, fontWeight = FontWeight.SemiBold) }
             }
             EntryProblem(problem.takeIf { problemField in listOf("split", "payers") })
             if (date != LocalDate.now().toString()) Text(LocalDate.parse(date).format(DateTimeFormatter.ofPattern("d MMM yyyy")), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

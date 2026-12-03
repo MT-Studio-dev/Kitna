@@ -123,7 +123,7 @@ class KitnaViewModel(application: Application) : AndroidViewModel(application) {
     }
     suspend fun resetBook(): Result<Unit> = commandMutex.withLock {
         mutableSaving.value = true
-        try { cloud.exclusive { require(cloud.state.value.session==null) { "Sign out in Shared groups before erasing this device. Shared groups are kept on the server." }; store.reset() }; error.value = null; Result.success(Unit) }
+        try { cloud.exclusive { require(cloud.state.value.session==null) { "Log out from Account before erasing this device. Shared groups are kept on the server." }; store.reset() }; error.value = null; Result.success(Unit) }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { Result.failure(failure) }
         finally { mutableSaving.value = false }

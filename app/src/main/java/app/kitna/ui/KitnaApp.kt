@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.input.ImeAction
 import app.kitna.KitnaViewModel
 import app.kitna.core.*
 import app.kitna.data.BookBackup
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -143,7 +145,7 @@ import java.time.LocalDate
             "invitations"->InvitationsPanel(vm){route=returnRoute}
             "addFriends"->AddFriendsScreen(b,vm,onClose={route=returnRoute},onAccount={edit("shared","addFriends")})
             "addMembers"->AddFriendsScreen(b,vm,group=b.groups.find{it.id==groupId},onClose={route=returnRoute},onAccount={edit("shared","addMembers")})
-            "shared"->SharedAccountScreen(b,vm,groupId){route=if(returnRoute=="group"&&vm.book.value?.groups?.none{it.id==groupId}==true)"main" else returnRoute}
+            "shared","joinGroup"->SharedAccountScreen(b,vm,groupId,joining=route=="joinGroup"){route=if(returnRoute=="group"&&vm.book.value?.groups?.none{it.id==groupId}==true)"main" else returnRoute}
             "groupSettings"->{ val selected=b.groups.find{it.id==groupId&&!it.deleted}; if(selected!=null)GroupSettingsScreen(b,selected,vm,onEdit={edit("groupEdit","groupSettings")},onMembers={edit("shared","groupSettings")},onDeleted={groupId=null;tab="Groups";route="main";scope.launch{snackbar.showSnackbar("Group deleted · restore it in Recently deleted")}},onBack={route=if(vm.book.value?.groups?.any{it.id==groupId&&!it.deleted}==true)groupSettingsReturn else "main"}) else LaunchedEffect(Unit){route="main"} }
             "settings"->SettingsScreen(theme,onTheme,onCsv={exportCsv.launch("kitna-expenses-${LocalDate.now()}.csv")},onBackup={exportBackup.launch("kitna-backup-${LocalDate.now()}.zip")},onRestore={restore()},onTrash={route="trash"},onClear={erase=true},onBack={route="main"},onNotifications={route="notifications"},onUpdates={route="updates"},onReportBug=onReportBug,bugReportSettings=bugReportSettings)
             "updates"->AppUpdatesScreen(appUpdates){route="settings"}
@@ -239,7 +241,10 @@ import java.time.LocalDate
                 }){padding->
                     val filtered=b.activeExpenses().filter{e->(route!="group"||e.groupId==groupId)&&(route!="friend"||personId in (e.payers.keys+e.shares.keys))&&filter.matches(b,e,query)}.sortedByDescending{it.date}
                     listStateHolder.SaveableStateProvider(if(main)"tab:$tab" else "$route:${groupId.orEmpty()}:${personId.orEmpty()}") {
-                    LazyColumn(Modifier.fillMaxSize().padding(padding),state=rememberLazyListState(),contentPadding=PaddingValues(bottom=100.dp)){
+                    val listState = rememberLazyListState()
+                    GroupsRefreshBox(main && tab == "Groups" && !search, Modifier.padding(padding), vm,
+                        onError = { reportFailure(it, "Could not refresh groups") }) {
+                    LazyColumn(Modifier.fillMaxSize(),state=listState,contentPadding=PaddingValues(bottom=100.dp)){
                         when{
                             main&&search&&query.isNotBlank()->searchContent(b,query,onExpense=::detail,onGroup={groupId=it;route="group";query="";filter=ExpenseFilter()},onPerson={personId=it;groupId=null;route="friend";query="";filter=ExpenseFilter()},onPayment=::paymentDetail)
                             route=="reports"->reportsContent(b,filtered,filter,groupId,onGroup={groupId=it},onFilters={filters=true})
@@ -316,7 +321,7 @@ import java.time.LocalDate
                             }
                             tab=="Groups"->{
                                 item(key="group-invitations"){InvitationsBanner(cloud){edit("invitations")}}
-                                item{OverallSummary(balances);Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Text("Your groups",Modifier.weight(1f),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant);TextButton({groupId=null;edit("shared")}){Text("Join group")};FilterChip(archived,{archived=!archived},label={Text("Show archived")})}}
+                                item{OverallSummary(balances);Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Text("Your groups",Modifier.weight(1f),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant);TextButton({groupId=null;edit("joinGroup")}){Text("Join group")};FilterChip(archived,{archived=!archived},label={Text("Show archived")})}}
                                 item {
                                     Box(Modifier.padding(horizontal = 16.dp)) {
                                         TextButton({ filterMenu = true }) { Text(groupsFilter.label); Glyph("expand") }
@@ -364,9 +369,10 @@ import java.time.LocalDate
                                     ListItem(modifier = open, leadingContent={val g=b.groups.find{it.id==a.groupId};if(g!=null)GroupAvatar(g,40)else Avatar(b.personName("self"),size=40)},headlineContent={Text(a.message)},supportingContent={Text("${b.groupName(a.groupId)} · ${java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,java.text.DateFormat.SHORT).format(java.util.Date(a.time))}",fontSize=12.sp)})}
                             }
                             else->{
-                                accountContent(b,theme,onTheme,onProfile={personId="self";edit("friendEdit")},onReports={groupId=null;query="";filter=ExpenseFilter();route="reports"},onCsv={exportCsv.launch("kitna-expenses-${LocalDate.now()}.csv")},onBackup={exportBackup.launch("kitna-backup-${LocalDate.now()}.zip")},onRestore={restore()},onTrash={route="trash"},onErase={erase=true},onHelp={edit("help")},onAbout={edit("about")},sessionEmail=cloud.session?.email,onSettings={edit("settings")},onLogout=if(cloud.session==null)null else ({logout=true}),onShared={groupId=null;edit("shared")})
+                                accountContent(b,theme,onTheme,onProfile={personId="self";edit("friendEdit")},onReports={groupId=null;query="";filter=ExpenseFilter();route="reports"},onCsv={exportCsv.launch("kitna-expenses-${LocalDate.now()}.csv")},onBackup={exportBackup.launch("kitna-backup-${LocalDate.now()}.zip")},onRestore={restore()},onTrash={route="trash"},onErase={erase=true},onHelp={edit("help")},onAbout={edit("about")},sessionEmail=cloud.session?.email,onSettings={edit("settings")},onLogout=if(cloud.session==null)null else ({logout=true}),onSignIn={groupId=null;edit("shared")})
                             }
                         }
+                    }
                     }
                     }
                 }
@@ -406,9 +412,37 @@ import java.time.LocalDate
         edit("settlementEdit", if(route=="friend") "friendTransfer" else "groupTransfer")
     })
     if(logout)AlertDialog(onDismissRequest={logout=false},title={Text("Log out of Kitna?")},text={Text("Sync or discard pending changes first. Shared groups will be available when you sign in again; your local groups remain on this phone.")},confirmButton={TextButton({logout=false;scope.launch{vm.cloud.signOut().onSuccess{clearNavigation();snackbar.showSnackbar("Logged out")}.onFailure{snackbar.showSnackbar(it.message?:"Could not log out")}}}){Text("Log out")}},dismissButton={TextButton({logout=false}){Text("Cancel")}})
-    if(restoreUri!=null)AlertDialog(onDismissRequest={restoreUri=null},title={Text("Replace your local records?")},text={Text("This replaces your local book with the selected ZIP or JSON backup. Shared groups on the server stay unchanged. Sign out before restoring, and save a complete backup first if you need to keep current records and photos.")},confirmButton={TextButton({val selected=Uri.parse(restoreUri!!);restoreUri=null;scope.launch{vm.fileTransfer{require(cloud.session==null){"Sign out in Shared groups before restoring. Backups restore local records; they do not replace live server groups."};restoreSelectedBackup(context,vm.store,selected)}.onSuccess{clearNavigation();snackbar.showSnackbar("Backup restored")}.onFailure{reportFailure(it,"Restore failed")}}}){Text("Restore backup")}},dismissButton={TextButton({restoreUri=null}){Text("Cancel")}})
+    if(restoreUri!=null)AlertDialog(onDismissRequest={restoreUri=null},title={Text("Replace your local records?")},text={Text("This replaces your local book with the selected ZIP or JSON backup. Shared groups on the server stay unchanged. Sign out before restoring, and save a complete backup first if you need to keep current records and photos.")},confirmButton={TextButton({val selected=Uri.parse(restoreUri!!);restoreUri=null;scope.launch{vm.fileTransfer{require(cloud.session==null){"Log out from Account before restoring. Backups restore local records; they do not replace live server groups."};restoreSelectedBackup(context,vm.store,selected)}.onSuccess{clearNavigation();snackbar.showSnackbar("Backup restored")}.onFailure{reportFailure(it,"Restore failed")}}}){Text("Restore backup")}},dismissButton={TextButton({restoreUri=null}){Text("Cancel")}})
     if(erase)AlertDialog(onDismissRequest={erase=false},title={Text("Erase all local data?")},text={Text("All people, groups, expenses, repayments, comments, history and receipt photos will be removed. This cannot be undone without a backup.")},confirmButton={TextButton({erase=false;scope.launch{vm.resetBook().onSuccess{clearNavigation();snackbar.showSnackbar("Local records erased")}.onFailure{snackbar.showSnackbar(it.message?:"Could not erase records")}}}){Text("Erase everything",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton({erase=false}){Text("Cancel")}})
     if(fileTransferBusy)AlertDialog(onDismissRequest={},properties=DialogProperties(dismissOnBackPress=false,dismissOnClickOutside=false),title={Text("Working on your backup")},text={Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){CircularProgressIndicator(Modifier.size(28.dp));Text("Please wait while your records and files are copied.")}},confirmButton={})
     val permissionPrompt=AppPermissionsHost(ready=b!=null&&!onboarding&&!fileTransferBusy&&route=="main",sharedActivityNeeded=cloud.session!=null&&b?.sharedGroups?.isNotEmpty()==true)
     if(!onboarding&&!permissionPrompt&&route=="main")AppUpdatePrompt(appUpdates){route="updates"}
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable private fun GroupsRefreshBox(enabled: Boolean, modifier: Modifier, vm: KitnaViewModel,
+    onError: (Exception) -> Unit, content: @Composable () -> Unit) {
+    if (!enabled) {
+        Box(modifier) { content() }
+        return
+    }
+    val scope = rememberCoroutineScope()
+    var refreshing by remember { mutableStateOf(false) }
+    PullToRefreshBox(isRefreshing = refreshing, modifier = modifier, onRefresh = {
+        if (!refreshing) {
+            refreshing = true
+            scope.launch {
+                try {
+                    vm.store.load()
+                    if (vm.cloud.state.value.session != null) vm.cloud.sync().getOrThrow()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    onError(failure)
+                } finally {
+                    refreshing = false
+                }
+            }
+        }
+    }) { content() }
 }

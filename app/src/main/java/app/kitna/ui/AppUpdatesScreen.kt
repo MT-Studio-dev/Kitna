@@ -2,6 +2,7 @@
 package app.kitna.ui
 
 import android.content.Intent
+import android.content.pm.PackageInstaller
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -36,20 +37,23 @@ import app.kitna.data.UpdatePhase
 }
 
 @Composable private fun updateInstaller(updates: AppUpdates): () -> Unit {
-    val context = LocalContext.current
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { updates.returnedFromPermission(context) }
+    val installer = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        updates.installerFinished(result.resultCode, result.data?.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
+    }
+    val openInstaller: (Intent) -> Unit = { installer.launch(it) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { updates.returnedFromPermission(openInstaller) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle, updates, context) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) updates.returnedFromPermission(context) }
+    DisposableEffect(lifecycle, updates, installer) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) updates.returnedFromPermission(openInstaller) }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(updates, updates.state.phase) {
         if (updates.state.phase == UpdatePhase.READY && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-            updates.returnedFromPermission(context)
+            updates.returnedFromPermission(openInstaller)
         }
     }
-    return { updates.install(context) { intent: Intent -> permission.launch(intent) } }
+    return { updates.install(openInstaller) { intent: Intent -> permission.launch(intent) } }
 }
 
 @Composable internal fun AppUpdatePrompt(updates: AppUpdates, onViewUpdate: () -> Unit) {
