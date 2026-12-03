@@ -1,12 +1,6 @@
 # Updating Kitna without losing records
 
-Version 0.7.4 is the current release candidate (version code 11), following v0.7.3/code 10 and v0.7.2/code 9. It retains the same application ID, signing identity and Room schema. Install it over the existing app to keep the device's expense history and receipts. Android requires the APK's signing certificate to match the installed app.
-
-Fully settled groups appear under **Show settled groups** and in search. Archiving a group keeps its history available under **Show archived**. Existing notification opt-in carries forward. Individual alert switches start enabled, and the master switch pauses them together.
-
-The v0.7.2 payment allocations remain ordinary repayment records in their original ledgers. Their integer paise, direction, date, payment reference and deleted state are preserved; the update does not combine, replay or recalculate historical payments. Local deletion Undo tokens are tied to record history, and shared tokens to ordered operation generations. Those short-lived UI actions do not replace the durable deleted records and history included in backups.
-
-v0.7 keeps `app.kitna`, the established development signing configuration, Room schema 1 and existing receipt paths. Phone/account identity fields have compatible empty defaults. Hidden non-group ledgers use the existing aggregate format. Historical identity connections rewrite local references atomically and refuse ambiguous shared participant merges. No destructive migration/reset is used.
+Open **Account → Settings → Check for updates**. Turn on **Include preview releases** if you want release candidates. You can also download a signed APK from [Kitna releases](https://github.com/MT-Studio-dev/Kitna/releases) and install it over your existing copy. Before changing phones, export a complete ZIP with **Account → Save a backup**.
 
 Install a newer Kitna APK **over the installed app**. Android keeps an app's private data during a normal package update when the application ID and signing certificate remain the same. Kitna continues using application ID `app.kitna`, the same `kitna.db` file, and Room database schema version 1.
 
@@ -17,6 +11,14 @@ Before the first valid book is opened by a newer installed version, Kitna keeps 
 These internal copies stay on the same phone and are not uploaded. They are protection for app updates, **not** a backup for uninstalling, clearing Android app data, factory-resetting, or replacing a phone. They are removed by the app's explicit **Erase all local data** action too. Use **Account → Save a backup** to keep a complete portable ZIP somewhere you control. It contains the book and every receipt referenced by the current expenses or their history. An internal JSON snapshot alone does not contain the image bytes.
 
 If Android refuses an update because its signing certificate is different, do not uninstall the installed version just to bypass the error. Build or obtain an APK signed with the original key, or save a portable backup from the installed app first. Versions before 0.4 export JSON; version 0.4 exports ZIP so receipt photos travel with the book.
+
+## Compatibility with older versions
+
+Fully settled groups appear under **Show settled groups** and in search. Archiving a group keeps its history available under **Show archived**. Existing notification opt-in carries forward. Individual alert switches start enabled, and the master switch pauses them together.
+
+The v0.7.2 payment allocations remain ordinary repayment records in their original ledgers. Their integer paise, direction, date, payment reference and deleted state are preserved; the update does not combine, replay or recalculate historical payments. Local deletion Undo tokens are tied to record history, and shared tokens to ordered operation generations. Those short-lived UI actions do not replace the durable deleted records and history included in backups.
+
+v0.7 keeps `app.kitna`, the established development signing configuration, Room schema 1 and existing receipt paths. Phone/account identity fields have compatible empty defaults. Hidden non-group ledgers use the existing aggregate format. Historical identity connections rewrite local references atomically and refuse ambiguous shared participant merges. No destructive migration/reset is used.
 
 ## Developer safeguards
 

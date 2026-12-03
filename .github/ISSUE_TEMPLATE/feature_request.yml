@@ -1,0 +1,15 @@
+name: Suggest an improvement
+description: Describe an expense-sharing task Kitna could make easier.
+body:
+  - type: textarea
+    id: task
+    attributes:
+      label: What are you trying to do?
+      description: Tell us where you get stuck or what takes too many steps. Please use example names and amounts.
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: What would help?
+      description: Describe how you would like Kitna to handle this task.

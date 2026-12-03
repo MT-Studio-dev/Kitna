@@ -1,100 +1,50 @@
-# Kitna
+<p align="center">
+  <img src="docs/kitna-logo.png" width="80" height="80" alt="Kitna app icon">
+</p>
 
-Kitna is MT Studio's Android expense tracker. Keep local records without an account, or sign in with Google to collaborate on selected expense ledgers through Supabase. Kitna records external repayments; it does not move money or verify bank transfers.
+<h1 align="center">Kitna</h1>
 
-**Download** [Kitna v0.8.3 release candidate APK](https://github.com/MT-Studio-dev/Kitna/releases/download/v0.8.3/Kitna-0.8.3.apk) · [Release notes and checksum](https://github.com/MT-Studio-dev/Kitna/releases/tag/v0.8.3)
+<p align="center">Split bills in rupees, see who owes whom, and keep a record when friends pay each other back.</p>
 
-## Candidate 0.8.3
+<p align="center">
+  <strong><a href="https://github.com/MT-Studio-dev/Kitna/releases/download/v0.8.3/Kitna-0.8.3.apk">Download the Android APK</a></strong>
+  &nbsp;·&nbsp; <a href="https://github.com/MT-Studio-dev/Kitna/releases/tag/v0.8.3">Release notes &amp; checksum</a>
+</p>
 
-Pull down on Groups to refresh, manage sharing from Group settings, and retry a verified app update after the installer closes. Settle up highlights the payment amount and both people, and the payer and split controls in Add expense now have visible outlines. [0.8.3 release notes](docs/releases/v0.8.3.md)
+<p align="center">Android 8.0 or newer · v0.8.3 release candidate · Created by <a href="https://github.com/MT-Studio-dev">MT Studio</a></p>
 
-## Candidate 0.8.2
+## A look inside
 
-Choose a balance before recording a payment, open expenses and payments from Activity, and review new members before invitations. Group settings now includes personal split defaults, and Friends settings brings profile editing and removal together. See the [0.8.2 notes](docs/releases/v0.8.2.md) and [interaction comparison and remaining work](docs/SPLITWISE_INTERACTION_AUDIT.md).
+| Group expenses | Add an expense | Settle up |
+| :---: | :---: | :---: |
+| <a href="docs/screenshots/v0.8.3/group-expenses.png"><img src="docs/screenshots/v0.8.3/group-expenses.png" width="230" alt="A Goa weekend group showing the balance, dinner and taxi expenses"></a> | <a href="docs/screenshots/v0.8.3/add-expense.png"><img src="docs/screenshots/v0.8.3/add-expense.png" width="230" alt="An expense for ₹1,250 with controls to change who paid and how to split it"></a> | <a href="docs/screenshots/v0.8.3/settle-up.png"><img src="docs/screenshots/v0.8.3/settle-up.png" width="230" alt="The dark theme showing a ₹60 repayment from Alex to you"></a> |
 
-## Working candidate 0.8.1
+## What you can do
 
-Settled friends can leave the Friends list without losing group or expense history. Group settings now includes **Delete group**, with retained history and **Settings → Recently deleted → Restore group**. Shared deletion uses the owner's authenticated service action. See [0.8.1 notes](docs/releases/v0.8.1.md) and the [Splitwise interaction audit and remaining changes](docs/SPLITWISE_INTERACTION_AUDIT.md).
+- **Split a bill.** Add one or more payers, attach a receipt, and divide the total equally, by exact amounts, percentages or shares. Use adjustments when one person owes a little extra.
+- **Track a trip or a household.** Keep a ledger for each group, set a budget, and see each person's balance. You can also track expenses with a friend outside a group.
+- **Record a repayment.** After someone pays, choose the payer, recipient and amount. Kitna updates the balance. The money changes hands outside the app.
+- **Work offline or share a group.** Start tracking on your phone without an account. To collaborate, sign in with Google and open **Group settings → Sharing and sync** for the group you want to share.
 
-## Working candidate 0.8.0
+## Install or update
 
-Adds a tappable group People list, email-first member additions with an explicit name-only option, first-open notification permission requests, in-app update checks/downloads and shake-to-report with reviewed screenshots and diagnostic logs. Existing records use the same database and update certificate. See [candidate notes](docs/releases/v0.8.0.md) and [update publishing](docs/UPDATES.md).
+Download the signed APK above and open it on your Android device. If Android asks, allow installation from the app you used to open the file. To upgrade an existing installation, install over your current copy to keep its records and receipts.
 
-## Version 0.7.4
+In Kitna, open **Account → Settings → Check for updates**. Turn on **Include preview releases** to receive release candidates. Before switching phones, use **Account → Save a backup** to export your records, history and receipt photos together. [Update and backup guide](docs/UPDATES.md) · [All releases](https://github.com/MT-Studio-dev/Kitna/releases)
 
-- Fully settled groups are hidden on the Groups tab. Tap **Show settled groups** to view them and their history. New groups and groups with any open balance stay visible.
-- Touch and hold a group or tap **⋮** for actions like **Archive group** and **Leave group**. The menu reflects your role and the group's sharing status.
-- Kitna alerts use the app logo. In **Account → Settings → Notifications**, control expense, repayment and other group alerts separately.
+## Build from source
 
-See the [v0.7.4 release notes](docs/releases/v0.7.4.md) for screenshots and verification. [v0.7.3](docs/releases/v0.7.3.md) includes the friend sync review, [privacy policy](https://mt-studio-dev.github.io/privacy/) and [account-deletion requests](https://mt-studio-dev.github.io/delete-account/).
+Install JDK 17 and Android SDK 35, then run the Gradle wrapper from the repository root. In PowerShell, use `.\gradlew.bat` in place of `./gradlew`.
 
-## Version 0.7.2
-
-- Settle up with a friend using the balance across groups and direct expenses. See how the actual payment is allocated, without inventing transfers between opposing debts. Suggested amounts follow the selected context while manually entered amounts stay intact.
-- Review incoming friend and group invitations from a count shown on Friends and Groups. Acceptance remains explicit and private.
-- Expense history distinguishes **Saved on this phone**, **Waiting for connection**, **Sharing…**, **Shared** and **Needs attention**, with appropriate Retry or Review actions.
-- Undo a deleted expense or repayment immediately. Deleted history and ordered, version-checked synchronization are retained.
-
-See [v0.7.2 release notes](docs/releases/v0.7.2.md) for infrastructure and executed verification. The previous release's changes are retained below.
-
-## Retained v0.7.1 changes
-
-- Replaced brown/warm base colors with cool indigo/slate light and dark themes. Larger expenses use visual emphasis without a caption. Settle up now focuses on payer, recipient and amount, with optional details hidden.
-- Fixed the live invitation error by applying the explicitly approved protocol-3 migration on 28 November 2026. Existing expense/history/receipt counts were preserved; all 11 deployment checks pass.
-- Add a normal group bill with **description, amount, Save**. Group members, your payment, equal split, today's date and General category are defaults. Payer and split controls sit in one sentence; category, group, date, camera/receipt and notes use compact selectors.
-- Split bills with one or several friends without creating a visible group. Friend history includes these bills and their repayments. Personal spending stays separate from friend debt.
-- Add a name-only friend, import one selected contact, search saved friends immediately, or send a private exact-email invitation. No phone authentication, SMS service, public account directory or address-book upload is implied.
-- Create a group using only its name. Add several existing friends together from **Add members**, create a person inline, or share an invitation.
-- Share actual invitation links through Android's share sheet. Group codes remain a fallback. Pending invitations survive Google OAuth and app restarts; joining requires explicit acceptance.
-- Reuse historical participant identities through verified email or explicit sender confirmation. Group-slot claims additionally require server authorization. Forwarding an unaddressed link does not silently assign a historical person's balances.
-- Keep the Manga Panels identity, saved light/dark appearance, receipts, budgets, settlements, backups, exports, notifications, ownership transfer, durable outbox and version-checked shared edits.
-
-See [the v0.7.1 release notes](docs/releases/v0.7.1.md), [feature matrix](docs/FEATURES.md), [implementation audit](docs/V07_AUDIT.md) and [invitation deployment guide](docs/APP_LINKS.md). Earlier release evidence remains in [v0.6](docs/releases/v0.6.0.md) and [v0.5](docs/releases/v0.5.0.md).
-
-## Use the app
-
-1. Set your name and start local records, or continue with Google for collaboration. The introductory explanation is optional.
-2. Open Add expense from Groups/Friends, a group, a friend or Non-group expenses. Context selects the right people. Enter a description and INR amount, then save.
-3. Tap **you** to change payer or enter several contributions. Tap **equally** for equal, exact, percentage, shares or adjustment splits and participant exclusions. Every allocation reconciles in integer paise.
-4. Use **Add friends** for name-only people, selected contacts and invitations. In a group, **Settings -> Add members** lets you select several people in one action.
-5. Sharing a ledger requires Google sign-in and internet. Invite links/code acceptance opens the authorized group. Incoming friend and group invitations appear on Friends and Groups for explicit acceptance.
-6. Offline local records remain usable. Shared edits save locally with durable retryable operations. Review retained pending/conflicting drafts under Group settings → Sharing and sync when another member changes the same record.
-7. Export complete ZIP backups from Account. Sign out before restoring or erasing this device's book. Restores create local records and do not replay cloud commands.
-
-## Backend and invitation setup
-
-The Android build contains only a Supabase project URL, publishable key and user session. Elevated keys, database passwords and Google secrets must stay outside the app. Existing Google OAuth remains browser-based PKCE, with Keystore-encrypted sessions and callback `app.kitna://auth/callback`.
-
-The configured project uses Google callback `https://hoevqcscyvjgwrqxfevc.supabase.co/auth/v1/callback`. See [SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md) and [CLOUD_DEPLOYMENT.md](docs/CLOUD_DEPLOYMENT.md).
-
-Apply migrations in order:
-
-1. `202611240001_shared_groups.sql` (existing)
-2. `202611240002_invitation_codes.sql` (existing)
-3. `202611250001_simplified_collaboration.sql` (new protocol 3)
-
-The new migration was **deployed to the configured production project on 28 November 2026 with explicit user approval**. Hosted status is protocol 3; the missing invitation functions are now present. It preserves financial records, IDs, private receipts, command idempotence, versions and existing codes. Protocol 3 is required for new friendship, preview, explicit group-email acceptance and batch-member RPCs. The older migrations are unchanged.
-
-Invitation links now use MT Studio's controlled `https://mt-studio-dev.github.io/invite/` host. The static fallback, direct certificate association and Google's Digital Asset Links response were checked on 29 November 2026. The Android build defaults to this host and retains custom links/codes. Android's actual verified-link state still requires a connected-device check; automatic deferred installation is not provided. Reopen the original link after installation or use its group code. See [APP_LINKS.md](docs/APP_LINKS.md).
-
-## Data and updates
-
-Application identity stays `app.kitna`. v0.7.4 uses version code 11 and Room schema 1. Update safety copies, existing database and receipt locations remain intact. Hidden non-group ledgers reuse the established integer-paise accounting and backup format without adding visible groups. Sharing is explicit and selected-ledger only.
-
-Install the newer APK over the existing app using the same signing identity. Uninstalling or clearing app data deletes local records/photos; Android automatic backup is disabled. Keep a complete portable ZIP before changing devices. See [UPDATES.md](docs/UPDATES.md) and [TRIP_FEATURES.md](docs/TRIP_FEATURES.md).
-
-## Build and verify
-
-Java 17, Kotlin, Jetpack Compose, SDK 35; minimum Android 8/API 26. Use the existing Gradle wrapper:
-
-```powershell
-.\gradlew.bat :core:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
-cd supabase/tests
-npm test
+```sh
+./gradlew :app:assembleDebug
+./gradlew :core:test :app:testDebugUnitTest :app:lintDebug
 ```
 
-SDK paths and signing settings stay in ignored `local.properties`. `:app:assembleRelease` creates the signed distribution APK at `app/build/outputs/apk/release/app-release.apk`. Use the existing update key and see the [build verification](docs/releases/v0.7.4.md) before distribution.
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Local expense tracking works without cloud credentials. For a build with Google sign-in and shared groups, follow the [Supabase setup guide](docs/SUPABASE_SETUP.md).
 
-**v0.7.3 verification:** 233 core/Android tests (90 + 143), 53 PostgreSQL tests and 5 hosting tests passed. Both builds and both lint variants passed with 0 lint errors and 44 warnings each. The Motorola upgrade preserved records and receipt bytes. The phone and emulator verified App Links, exchanged a receipt and repayment, and tested offline retry and conflicting edits with two Google accounts. First-time-user feedback is pending.
+## Help and privacy
 
-Support: [official.mtstudio.dev@gmail.com](mailto:official.mtstudio.dev@gmail.com). Creator: [MT Studio](https://github.com/MT-Studio-dev).
+[Report a bug](https://github.com/MT-Studio-dev/Kitna/issues/new?template=bug_report.yml) · [Suggest an improvement](https://github.com/MT-Studio-dev/Kitna/issues/new?template=feature_request.yml) · [Email MT Studio](mailto:official.mtstudio.dev@gmail.com)
+
+For account-specific questions, use email and leave personal expenses and receipts out of public issues. [Privacy policy](https://mt-studio-dev.github.io/privacy/) · [Request account deletion](https://mt-studio-dev.github.io/delete-account/)
