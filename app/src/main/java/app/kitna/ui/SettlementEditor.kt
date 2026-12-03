@@ -67,7 +67,7 @@ private fun repaymentSuggestion(book: Book, group: Group?, friendId: String?, fr
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable fun SettlementEditor(book: Book, existing: Settlement?, initialGroupId: String?, initialFrom: String?, initialTo: String?, vm: KitnaViewModel, onDeleted: ((SettlementDeletionToken) -> Unit)? = null, onClose: () -> Unit) {
+@Composable fun SettlementEditor(book: Book, existing: Settlement?, initialGroupId: String?, initialFrom: String?, initialTo: String?, vm: KitnaViewModel, onDeleted: ((SettlementDeletionToken) -> Unit)? = null, onRecorded: (() -> Unit)? = null, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
@@ -152,7 +152,7 @@ private fun repaymentSuggestion(book: Book, group: Group?, friendId: String?, fr
                         }
                         vm.saveFriendSettlement(plan).getOrThrow()
                     } else vm.saveSettlement(draft, original = original).getOrThrow()
-                    complete = true; keyboard?.hide(); onClose()
+                    complete = true; keyboard?.hide(); (onRecorded ?: onClose)()
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (failure: Exception) { error = failure.message ?: "Could not save this repayment. Your draft is kept."; errorField = field; validationAttempt++ }
                 finally { localBusy = false }
@@ -163,11 +163,17 @@ private fun repaymentSuggestion(book: Book, group: Group?, friendId: String?, fr
         Surface { Row(Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = close, enabled = !busy, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).semantics { contentDescription = "Back" }) { Glyph("back") }
             Text(if (original == null) "Settle up" else "Edit repayment", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = { save() }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Save repayment" }) {
+            if (original != null) TextButton(onClick = { save() }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Save repayment" }) {
                 if (localBusy || saving) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Glyph("check", color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(4.dp)); Text("Save")
             }
         } }
+    }, bottomBar = {
+        if (original == null) Surface {
+            Button({ save() }, enabled = !busy,
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 20.dp, vertical = 8.dp)
+                    .semantics { contentDescription = "Save repayment" }) { Text("Record payment") }
+        }
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             TextButton(onClick = { sheet = "context" }, enabled = original == null && !busy, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Choose repayment context" }) {

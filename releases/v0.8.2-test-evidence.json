@@ -1,0 +1,43 @@
+{
+  "verifiedAtUtc": "2026-12-03T04:15:48.902957+00:00",
+  "android": {
+    "tests": 267,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "core": {
+    "tests": 108,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "postgres": {
+    "tests": 67,
+    "failures": 0,
+    "skipped": 0
+  },
+  "lint": {
+    "debug": {
+      "fatal": 0,
+      "error": 0,
+      "warning": 63
+    },
+    "release": {
+      "fatal": 0,
+      "error": 0,
+      "warning": 63
+    }
+  },
+  "assembled": [
+    "debug",
+    "release"
+  ],
+  "hostedDatabase": {
+    "groupsBeforeAndAfter": 9,
+    "financialRecordsBeforeAndAfter": 42,
+    "financialFingerprintUnchanged": true,
+    "activityLinkColumnsAndFunctionsVerified": true,
+    "anonymousWriteDenied": true
+  }
+}

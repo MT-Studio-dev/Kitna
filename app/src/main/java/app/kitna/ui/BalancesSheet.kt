@@ -16,7 +16,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.kitna.core.*
 
-@Composable internal fun BalancesSheet(book:Book,groups:List<Group>,onDismiss:()->Unit,onSettle:((Group)->Unit)?=null){
+@Composable internal fun BalancesSheet(book:Book,groups:List<Group>,onDismiss:()->Unit,onSettle:((Group)->Unit)?=null, onTransfer:((Group, Transfer)->Unit)?=null){
     Dialog(onDismissRequest=onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false)){
         Surface(Modifier.fillMaxSize()){
             Scaffold(topBar={TopAppBar(title={Text("Balances")},navigationIcon={ActionIcon("back","Back",onDismiss)})}){padding->
@@ -45,7 +45,7 @@ import app.kitna.core.*
                                             Avatar(book.personName(if(transfer.from==person)transfer.to else transfer.from),size=28)
                                             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){
                                                 Text("${book.personName(transfer.from)} owes ${money(transfer.amount)} to ${book.personName(transfer.to)}",style=MaterialTheme.typography.bodyMedium)
-                                                if(onSettle!=null&&!group.archived)OutlinedButton({onSettle(group)},Modifier.heightIn(min=48.dp)){Text("Settle up")}
+                                                if((onTransfer!=null || onSettle!=null)&&!group.archived)OutlinedButton({ if(onTransfer!=null) onTransfer(group,transfer) else onSettle?.invoke(group) },Modifier.heightIn(min=48.dp)){Text("Settle up")}
                                             }
                                         }
                                     }
@@ -53,6 +53,7 @@ import app.kitna.core.*
                             }
                         }
                     }
+                    if(groups.size==1) item { SectionLabel(if(groups.single().simplifyDebts) "Simplify debts is on" else "Simplify debts is off") }
                     item{TextButton(onDismiss,Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Done")}}
                 }
             }

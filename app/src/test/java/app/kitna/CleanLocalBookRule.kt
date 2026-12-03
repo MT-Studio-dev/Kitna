@@ -19,7 +19,11 @@ class CleanLocalBookRule : ExternalResource() {
         context.getSharedPreferences("app_updates", Context.MODE_PRIVATE).edit().clear()
             .putLong("last_successful_check", System.currentTimeMillis()).putString("last_release", cachedUpdateRelease).commit()
     }
-    override fun after() { AppUpdateSources.reset() }
+    override fun after() {
+        // Close Room while this test's SQLite environment is still active.
+        app.kitna.data.KitnaRuntime.resetForTests()
+        AppUpdateSources.reset()
+    }
 }
 
 /** A complete deterministic release fixture, including the same trust metadata as production. */

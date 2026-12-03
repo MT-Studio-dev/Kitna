@@ -50,7 +50,7 @@ class FriendAndGroupRemovalRuntimeTest {
     }
     private fun friendSettings() {
         compose.onAllNodesWithText("Friends").onLast().performClick();text("Alex")
-        compose.onNodeWithText("Alex").performClick();compose.onNodeWithContentDescription("Edit friend").performClick()
+        compose.onNodeWithText("Alex").performClick();compose.onNodeWithContentDescription("Friend settings").performClick()
         compose.onNodeWithText("Remove from friends list").performScrollTo().performClick()
     }
     @Test fun settledFriendCanLeaveTheListDespiteGroupHistoryAndAddBackReusesIdentity() {
@@ -78,7 +78,8 @@ class FriendAndGroupRemovalRuntimeTest {
         val(vm,before)=seed(false);text("Weekend")
         compose.onNodeWithText("Weekend").performClick()
         compose.onNodeWithContentDescription("Group settings").performClick()
-        compose.onNodeWithText("Delete group").performScrollTo().performClick()
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Delete group"))
+        compose.onNodeWithText("Delete group").performClick()
         compose.onNodeWithText("Delete Weekend?").assertIsDisplayed()
         screenshot("v081-group-delete")
         compose.onAllNodesWithText("Delete group").onLast().performClick()

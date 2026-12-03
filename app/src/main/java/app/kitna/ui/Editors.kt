@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -60,6 +61,7 @@ private val EditorIdsSaver = Saver<List<String>, ArrayList<String>>(save = { Arr
 @Composable private fun EditorScreen(
     title: String, busy: Boolean, error: String?, dirty: Boolean = false,
     onClose: () -> Unit, onSave: (() -> Unit)? = null, saveLabel: String = "Save",
+    toolbar: @Composable () -> Unit = {}, footer: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
 ) {
     var discard by rememberSaveable { mutableStateOf(false) }
@@ -76,11 +78,12 @@ private val EditorIdsSaver = Saver<List<String>, ArrayList<String>>(save = { Arr
                 Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = close, enabled = !busy) { Text("Cancel") }
                     Text(title, Modifier.weight(1f).padding(horizontal = 4.dp), fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                    toolbar()
                     if (onSave != null) TextButton(onClick = onSave, enabled = !busy) { Text(if (busy) "Saving…" else saveLabel, fontWeight = FontWeight.Bold) }
                 }
             }
         }
-    }) { padding ->
+    }, bottomBar = footer) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             error?.let { Surface(Modifier.bringIntoViewRequester(errorBring).focusRequester(errorFocus).focusable().semantics { liveRegion = LiveRegionMode.Assertive }, color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(4.dp)) { Text(it, Modifier.fillMaxWidth().padding(14.dp), color = MaterialTheme.colorScheme.onErrorContainer) } }
             content()
@@ -155,7 +158,6 @@ private val EditorIdsSaver = Saver<List<String>, ArrayList<String>>(save = { Arr
     var localBusy by remember { mutableStateOf(false) }
     val sharedBusy by vm.saving.collectAsStateWithLifecycle()
     val busy = localBusy || sharedBusy
-    var remove by rememberSaveable { mutableStateOf(false) }
     EditorScreen(if (existing == null) "Add a friend" else if (existing.id == "self") "Your profile" else "Edit friend", busy, error, dirty = name != existing?.name.orEmpty() || email != existing?.email.orEmpty(), onClose = onClose, onSave = {
         scope.launch { localBusy = true; error = null; vm.savePerson(existing?.copy(name = name, email = email) ?: Person(id = personId, name = name, email = email)).onSuccess { onClose() }.onFailure { error = it.message }; localBusy = false }
     }) {
@@ -163,22 +165,11 @@ private val EditorIdsSaver = Saver<List<String>, ArrayList<String>>(save = { Arr
         EditField(name, { name = it }, if (existing?.id == "self") "Your name" else "Friend's name")
         if (existing?.id != "self") OutlinedTextField(email, { email = it }, label = { Text("Friend's Google email (optional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), singleLine = true, modifier = Modifier.fillMaxWidth())
         Text("A name is all you need to track expenses. Add an email later when you want to invite them.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
-        if (existing != null && existing.id != "self") {
-            if (existing.hiddenFromFriends) OutlinedButton(onClick = {
-                scope.launch { localBusy = true; error = null; vm.restorePerson(existing.id).onSuccess { (onRestored ?: onClose)() }.onFailure { error = it.message }; localBusy = false }
-            }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Add back to friends") }
-            else TextButton(onClick = { remove = true }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Remove from friends list", color = MaterialTheme.colorScheme.error) }
+        if (existing != null && existing.id != "self" && onRemoved != null) {
+            FriendRelationshipActions(book, existing, vm, onRemoved, onRestored ?: onClose)
         }
     }
-    if (remove && existing != null) {
-        val problem = BookActions.friendRemovalProblem(book, existing.id)
-        AlertDialog(onDismissRequest = { if (!busy) remove = false }, title = { Text(if (problem == null) "Remove ${existing.name} from friends?" else "Settle up before removing ${existing.name}") }, text = { Text(problem ?: "They will leave your Friends list on this phone. Your shared groups, expenses and repayment history stay intact. You can add them back later.") }, confirmButton = {
-            if (problem == null) TextButton(onClick = {
-                scope.launch { localBusy = true; error = null; vm.deletePerson(existing.id).onSuccess { remove = false; (onRemoved ?: onClose)() }.onFailure { error = it.message; remove = false }; localBusy = false }
-            }, enabled = !busy) { Text("Remove friend", color = MaterialTheme.colorScheme.error) }
-            else TextButton({ remove = false }) { Text("OK") }
-        }, dismissButton = { if (problem == null) TextButton({ remove = false }, enabled = !busy) { Text("Cancel") } })
-    }
+
 }
 
 @Composable fun GroupEditor(book: Book, existing: Group?, vm: KitnaViewModel, onCreated: ((String, Boolean) -> Unit)? = null, onClose: () -> Unit) {
@@ -228,7 +219,14 @@ private val EditorIdsSaver = Saver<List<String>, ArrayList<String>>(save = { Arr
                 GroupStylePreview(icon = icon, color = colour)
                 TextButton(onClick = { pickerIcon = icon; pickerColour = colour; appearanceOpen = true }, enabled = !busy) { Text("Choose icon and colour") }
             }
-            EditChoice("Group type (optional)", listOf("Group" to "Other", "Trip" to "Trip", "Home" to "Home", "Couple" to "Couple", "Friends" to "Friends"), kind, { kind = it })
+            if (existing == null) {
+                Text("Group type", style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Trip", "Home", "Couple", "Friends", "Group").forEach { type ->
+                        FilterChip(kind == type, { kind = type }, label = { Text(if (type == "Group") "Other" else type) })
+                    }
+                }
+            } else EditChoice("Group type (optional)", listOf("Group" to "Other", "Trip" to "Trip", "Home" to "Home", "Couple" to "Couple", "Friends" to "Friends"), kind, { kind = it })
         }
         if (existing == null) {
             TextButton(onClick = { membersOpen = !membersOpen }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
@@ -353,13 +351,47 @@ private val EditorIdsSaver = Saver<List<String>, ArrayList<String>>(save = { Arr
     var revisionToRestore by rememberSaveable { mutableStateOf<String?>(null) }
     var actionOriginal by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmEdit by rememberSaveable { mutableStateOf(false) }
-    EditorScreen("Expense details", busy, error, dirty = comment.isNotBlank(), onClose = onClose, onSave = if (expense != null && !expense.deleted && book.groups.none { it.id == expense.groupId && it.archived }) ({ if (comment.isNotBlank()) confirmEdit = true else onEdit(expense) }) else null, saveLabel = "Edit") {
+    val writable = expense != null && book.groups.any { it.id == expense.groupId && !it.deleted && !it.archived }
+    var more by remember { mutableStateOf(false) }
+    EditorScreen("Expense details", busy, error, dirty = comment.isNotBlank(), onClose = onClose, onSave = if (expense != null && !expense.deleted && writable) ({ if (comment.isNotBlank()) confirmEdit = true else onEdit(expense) }) else null, saveLabel = "Edit", toolbar = {
+        if (writable && !expense.deleted) Box {
+            ActionIcon("more", "Expense actions") { more = true }
+            DropdownMenu(more, { more = false }) {
+                DropdownMenuItem(text = { Text("Delete expense") }, enabled = !busy, onClick = {
+                    more = false
+                    actionOriginal = Json.encodeToString(expense)
+                    remove = true
+                })
+            }
+        }
+    }, footer = {
+        if (writable && expense?.deleted == false) Surface(tonalElevation = 2.dp) {
+            Row(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(comment, { comment = it }, Modifier.weight(1f),
+                    label = { Text("Write a comment") }, maxLines = 3)
+                TextButton(onClick = {
+                    if (!busy) {
+                        localBusy = true
+                        scope.launch {
+                            try {
+                                vm.saveComment(Comment(commentDraftId, expenseId, comment, commentDraftTime,
+                                    if (sharedExpense) "self" else author)).onSuccess {
+                                    comment = ""; commentDraftId = newId(); commentDraftTime = System.currentTimeMillis()
+                                }.onFailure { error = it.message }
+                            } finally { localBusy = false }
+                        }
+                    }
+                }, enabled = !busy && comment.isNotBlank()) { Text("Add comment") }
+            }
+        }
+    }) {
         if (expense == null) Text("This expense is no longer available.")
         else {
             Text(expense.description, fontSize = 25.sp, fontWeight = FontWeight.Bold)
             Text(editorMoney(expense.amount), fontSize = 35.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
             Text("${book.groups.firstOrNull { it.id == expense.groupId }?.name.orEmpty()} · ${expense.date} · ${expense.category}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
-            if (onDuplicate != null && !expense.deleted && book.groups.none { it.id == expense.groupId && it.archived }) OutlinedButton(onClick = { if (comment.isBlank()) onDuplicate(expense) else error = "Save or clear your comment before duplicating this expense." }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Glyph("add"); Spacer(Modifier.width(8.dp)); Text("Duplicate expense") }
+            if (onDuplicate != null && !expense.deleted && writable) OutlinedButton(onClick = { if (comment.isBlank()) onDuplicate(expense) else error = "Save or clear your comment before duplicating this expense." }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Glyph("add"); Spacer(Modifier.width(8.dp)); Text("Duplicate expense") }
             if (expense.deleted) Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(10.dp)) { Text("Deleted expense · excluded from balances", Modifier.fillMaxWidth().padding(12.dp)) }
             EditSection("Paid by") { expense.payers.forEach { (id, value) -> AmountRow(book.editorName(id), editorMoney(value)) } }
             EditSection("Split ${when (expense.splitMode) { "Equal" -> "equally"; "Percentages" -> "by percentage"; "Shares" -> "by shares"; "Adjustments" -> "with adjustments"; else -> "by exact amounts" }}") { expense.shares.forEach { (id, value) -> AmountRow(book.editorName(id), editorMoney(value)) } }
@@ -386,7 +418,7 @@ private val EditorIdsSaver = Saver<List<String>, ArrayList<String>>(save = { Arr
                             Text("Shares", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             revision.expense.shares.forEach { (id, amount) -> AmountRow(book.editorName(id), editorMoney(amount)) }
                             if (revision.expense.notes.isNotBlank()) Text(revision.expense.notes, fontSize = 14.sp)
-                            if (!expense.deleted && book.groups.none { it.id == expense.groupId && it.archived }) TextButton(onClick = { actionOriginal = Json.encodeToString(expense); revisionToRestore = revision.id }, enabled = !busy) { Text("Restore this version") }
+                            if (!expense.deleted && writable) TextButton(onClick = { actionOriginal = Json.encodeToString(expense); revisionToRestore = revision.id }, enabled = !busy) { Text("Restore this version") }
                         }
                         HorizontalDivider()
                     }
@@ -400,16 +432,15 @@ private val EditorIdsSaver = Saver<List<String>, ArrayList<String>>(save = { Arr
                     Text(entry.text)
                     Text(java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(entry.time)), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } }
-                if (!expense.deleted && book.groups.none { it.id == expense.groupId && it.archived }) {
+                if (!expense.deleted && writable) {
                     if (sharedExpense) Text("Posting as your signed-in account", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     else EditChoice("Comment as", book.people.filter { it.id in book.groups.firstOrNull { g -> g.id == expense.groupId }?.let(book::activeMemberIds).orEmpty() }.map { it.id to it.name }, author, { author = it })
-                    EditField(comment, { comment = it }, "Write a comment", singleLine = false)
-                    Button(onClick = { scope.launch { localBusy = true; vm.saveComment(Comment(id = commentDraftId, expenseId = expenseId, text = comment, time = commentDraftTime, authorId = if (sharedExpense) "self" else author)).onSuccess { comment = ""; commentDraftId = newId(); commentDraftTime = System.currentTimeMillis() }.onFailure { error = it.message }; localBusy = false } }, enabled = comment.isNotBlank() && !busy) { Text("Add comment") }
+
                 }
             }
-            if (book.groups.none { it.id == expense.groupId && it.archived }) {
+            if (writable) {
                 if (expense.deleted) OutlinedButton(onClick = { scope.launch { localBusy = true; vm.restoreExpense(expense.id).onFailure { error = it.message }; localBusy = false } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Restore expense") }
-                else TextButton(onClick = { actionOriginal = Json.encodeToString(expense); remove = true }, enabled = !busy) { Text("Delete expense", color = MaterialTheme.colorScheme.error) }
+
             }
         }
     }

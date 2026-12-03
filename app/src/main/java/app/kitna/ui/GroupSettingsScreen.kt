@@ -11,6 +11,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -28,9 +30,11 @@ import kotlinx.coroutines.launch
     val snackbar = remember { SnackbarHostState() }
     var leave by remember { mutableStateOf(false) }
     var delete by rememberSaveable(group.id) { mutableStateOf(false) }
+    var splitDefault by rememberSaveable(group.id) { mutableStateOf(false) }
     var localBusy by remember { mutableStateOf(false) }
     val saving by vm.saving.collectAsStateWithLifecycle()
     val busy = localBusy || saving || cloud.busy
+    val canManage = !group.archived && !group.deleted && (link == null || (canDelete && cloud.ready == true && !link.needsRefresh && book.pendingChanges.none { it.groupId == group.id }))
     var addingMembers by rememberSaveable { mutableStateOf(false) }
     var selectedMemberId by rememberSaveable(group.id) { mutableStateOf<String?>(null) }
     if (addingMembers) { AddFriendsScreen(book, vm, group, onClose = { addingMembers = false }, onAccount = onMembers); return }
@@ -40,8 +44,9 @@ import kotlinx.coroutines.launch
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 32.dp)) {
             item { Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) { GroupAvatar(group, 56); Column(Modifier.weight(1f)) { Text(group.name, style = MaterialTheme.typography.titleLarge); Text(group.kind, color = MaterialTheme.colorScheme.onSurfaceVariant) }; ActionIcon("edit", "Edit group", onEdit) } }
             item { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
-            item { GroupInviteCard(book, group, vm, onMembers) }
-            item { SectionLabel("Group members"); TextButton({ addingMembers = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Glyph("add", color = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(12.dp)); Text("Add members") } }
+            item { SectionLabel("Group members") }
+            item { ListItem(headlineContent = { Text("Add members") }, supportingContent = { Text(if (link != null && !canDelete) "Only the group owner can add members" else "${book.activeMemberIds(group).size} included in new expenses") }, leadingContent = { Glyph("add", color = MaterialTheme.colorScheme.primary) }, trailingContent = { Glyph("chevron") }, modifier = Modifier.clickable(enabled = canManage && !busy) { addingMembers = true }.heightIn(min = 64.dp)) }
+            item { GroupInviteCard(book, group, vm, onMembers, compact = true) }
             items(group.members, key = { it }) { id ->
                 val person = book.people.first { it.id == id }
                 val net = balances[id] ?: 0
@@ -54,7 +59,19 @@ import kotlinx.coroutines.launch
                     Glyph("chevron", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            item { HorizontalDivider(Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.outlineVariant); TextButton(onEdit, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Edit group, budget & appearance") } }
+            item { HorizontalDivider(Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant); SectionLabel("Advanced settings") }
+            item { TextButton({ splitDefault = true }, enabled = !busy && !group.deleted, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Your default split") }; Text("Personal to this account and group on this phone.", Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            item {
+                ListItem(headlineContent = { Text("Simplify debts") }, supportingContent = { Text("Suggest fewer repayments while keeping everyone's total balance the same. Who pays whom may change.") },
+                    trailingContent = { Switch(group.simplifyDebts, onCheckedChange = { enabled ->
+                        if (canManage && !busy) scope.launch { localBusy = true; error = null
+                            vm.saveGroup(group.copy(simplifyDebts = enabled), original = group).onSuccess { snackbar.showSnackbar("Debt simplification ${if (enabled) "on" else "off"}") }.onFailure { error = it.message }
+                            localBusy = false
+                        }
+                    }, enabled = canManage && !busy, modifier = Modifier.semantics { contentDescription = "Simplify group debts" }) })
+                if (link != null) Text(if (canDelete) "This setting affects everyone in this group. Sync pending changes before editing it." else "The group owner manages this setting for everyone.", Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            item { ListItem(headlineContent = { Text("Group details") }, supportingContent = { Text("Name, type, budget & appearance") }, trailingContent = { Glyph("chevron") }, modifier = Modifier.clickable(enabled = canManage && !busy, onClick = onEdit).heightIn(min = 64.dp)) }
             if (availability.showLeave) item {
                 TextButton({ leave = true }, enabled = !cloud.busy && availability.leaveUnavailableReason == null, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Leave group", color = MaterialTheme.colorScheme.error) }
                 availability.leaveUnavailableReason?.let { Text(it, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
@@ -76,5 +93,6 @@ import kotlinx.coroutines.launch
             if (!busy) scope.launch { localBusy = true; error = null; vm.deleteGroup(group.id).onSuccess { delete = false; (onDeleted ?: onBack)() }.onFailure { error = it.message; delete = false }; localBusy = false }
         }, enabled = !busy && canDelete) { Text(if (localBusy) "Deleting…" else "Delete group", color = MaterialTheme.colorScheme.error) }
     }, dismissButton = { TextButton({ delete = false }, enabled = !busy) { Text("Cancel") } })
+    if (splitDefault) GroupSplitDefaultEditor(book, group, cloud.session?.id, onDismiss = { splitDefault = false }, onSaved = { splitDefault = false; scope.launch { snackbar.showSnackbar("Default split saved") } })
     selectedMemberId?.takeIf { it in group.members }?.let { id -> GroupMemberDetailsSheet(book, group, id, vm, onRemoved = { selectedMemberId = null; scope.launch { snackbar.showSnackbar("Member removed; their history is kept") } }) { selectedMemberId = null } }
 }

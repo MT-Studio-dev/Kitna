@@ -33,9 +33,13 @@ import app.kitna.core.*
 import app.kitna.data.InvitationLinks
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.*
 
 /** Local search is immediate. Only a selected contact URI is read; no address-book permission or upload. */
 private val SelectedFriendsSaver = Saver<List<String>, ArrayList<String>>(save = { ArrayList(it) }, restore = { it.toList() })
+private val GroupMemberDraftsSaver = Saver<List<Person>, String>(save = { SharedBooks.json.encodeToString(it) }, restore = { SharedBooks.json.decodeFromString<List<Person>>(it) })
+private val ConfirmedMemberInvitesSaver = Saver<Map<String, String>, String>(save = { SharedBooks.json.encodeToString(it) }, restore = { SharedBooks.json.decodeFromString<Map<String, String>>(it) })
 @Composable internal fun AddFriendsScreen(
     book: Book, vm: KitnaViewModel, group: Group? = null,
     onClose: () -> Unit, onAccount: () -> Unit
@@ -47,6 +51,11 @@ private val SelectedFriendsSaver = Saver<List<String>, ArrayList<String>>(save =
     val saving by vm.saving.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var selected by rememberSaveable(group?.id, stateSaver = SelectedFriendsSaver) { mutableStateOf<List<String>>(emptyList()) }
+    var memberDrafts by rememberSaveable(group?.id, stateSaver = GroupMemberDraftsSaver) { mutableStateOf<List<Person>>(emptyList()) }
+    var emailInvites by rememberSaveable(group?.id, stateSaver = SelectedFriendsSaver) { mutableStateOf<List<String>>(emptyList()) }
+    var reviewMembers by rememberSaveable(group?.id) { mutableStateOf(false) }
+    var reviewInviteLink by rememberSaveable(group?.id) { mutableStateOf(false) }
+    var confirmedInvites by rememberSaveable(group?.id, stateSaver = ConfirmedMemberInvitesSaver) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var name by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
     var phone by rememberSaveable { mutableStateOf("") }
@@ -70,8 +79,11 @@ private val SelectedFriendsSaver = Saver<List<String>, ArrayList<String>>(save =
     val canAddMembers = groupLink == null || (!groupLink.revoked && cloud.session != null && groupLink.snapshot?.group?.ownerId == cloud.session?.id)
     val members = currentGroup?.let(book::activeMemberIds).orEmpty().toSet()
     val formerMembers = currentGroup?.let(book::inactiveMemberIds).orEmpty()
-    val matches = remember(book, query) { book.visibleFriends().filter { query.isBlank() || it.name.contains(query.trim(), true) || it.email.contains(query.trim(), true) || it.phone.contains(query.trim(), true) }.sortedBy { it.name.lowercase() } }
-    val removedFriends = remember(book, query) { book.people.filter { it.id != "self" && it.hiddenFromFriends && !book.isFriendVisible(it.id) && (query.isBlank() || it.name.contains(query.trim(), true) || it.email.contains(query.trim(), true) || it.phone.contains(query.trim(), true)) }.sortedBy { it.name.lowercase() } }
+    val selectionBook = remember(book, memberDrafts) { book.copy(people = book.people.map { saved -> memberDrafts.find { it.id == saved.id } ?: saved } + memberDrafts.filter { draft -> book.people.none { it.id == draft.id } }) }
+    val matches = remember(selectionBook, query) { selectionBook.visibleFriends().filter { query.isBlank() || it.name.contains(query.trim(), true) || it.email.contains(query.trim(), true) || it.phone.contains(query.trim(), true) }.sortedBy { it.name.lowercase() } }
+    val removedFriends = remember(selectionBook, query) { selectionBook.people.filter { it.id != "self" && it.hiddenFromFriends && !selectionBook.isFriendVisible(it.id) && (query.isBlank() || it.name.contains(query.trim(), true) || it.email.contains(query.trim(), true) || it.phone.contains(query.trim(), true)) }.sortedBy { it.name.lowercase() } }
+
+    fun stageMember(person: Person) { memberDrafts = memberDrafts.filterNot { it.id == person.id } + person.copy(hiddenFromFriends = false) }
 
     fun manualEntry(invite: Boolean = false) {
         personId = newId(); name = query.takeUnless { '@' in it || it.any(Char::isDigit) }.orEmpty()
@@ -120,6 +132,7 @@ private val SelectedFriendsSaver = Saver<List<String>, ArrayList<String>>(save =
                 if (groupLink == null) vm.cloud.shareGroup(selectedGroup.id).getOrThrow()
                 val code = vm.cloud.groupCode(selectedGroup.id).getOrThrow().first
                 shareInvitation(context, "Join our group ${selectedGroup.name} on Kitna to track and split expenses together.\n${InvitationLinks.url("group", code)}\nGroup code: $code")
+                reviewInviteLink = false
             } catch (failure: Exception) { if (failure is CancellationException) throw failure; error = failure.message ?: "Could not prepare the group invitation." }
             finally { localBusy = false }
         }
@@ -132,7 +145,7 @@ private val SelectedFriendsSaver = Saver<List<String>, ArrayList<String>>(save =
         }
     }
     fun selectMember(person: Person, checked: Boolean) {
-        if (!checked) selected = ArrayList(selected - person.id)
+        if (!checked) { selected = ArrayList(selected - person.id); emailInvites = emailInvites - person.id }
         else if (person.email.isBlank()) { focus.clearFocus(); memberEmailId = person.id; error = null }
         else selected = ArrayList((selected + person.id).distinct())
     }
@@ -141,17 +154,81 @@ private val SelectedFriendsSaver = Saver<List<String>, ArrayList<String>>(save =
         PersonEditor(book, editing, vm, onRemoved = { editingId = null; notice = "Removed from friends; history is kept" }, onRestored = { editingId = null; notice = "${editing.name} added back to friends" }) { editingId = null }
         return
     }
+    if (reviewMembers && currentGroup != null) {
+        val people = selected.mapNotNull { id -> selectionBook.people.find { it.id == id } }
+        val shareOnConfirmation = groupLink == null && emailInvites.isNotEmpty()
+        GroupMemberReviewScreen(currentGroup, people, members, emailInvites.toSet(), groupLink != null, shareOnConfirmation,
+            busy = busy, error = error ?: if (currentGroup.deleted || currentGroup.archived) "Restore this group before adding members." else null,
+            canConfirm = canAddMembers && people.isNotEmpty() && !currentGroup.deleted && !currentGroup.archived,
+            onBack = { if (!busy) { reviewMembers = false; error = null } },
+            onConfirm = {
+                if (!busy && canAddMembers && people.isNotEmpty()) {
+                    localBusy = true; error = null
+                    scope.launch {
+                        try {
+                            val selectedGroup = requireNotNull(vm.book.value?.groups?.find { it.id == currentGroup.id }) { "This group is no longer available." }
+                            require(!selectedGroup.archived && !selectedGroup.deleted) { "Restore this group before adding members." }
+                            people.forEach { person -> if (vm.book.value?.people?.find { it.id == person.id } != person) vm.savePerson(person).getOrThrow() }
+                            var before = requireNotNull(vm.book.value)
+                            val pendingShare = before.pendingChanges.firstOrNull { it.groupId == selectedGroup.id && it.kind == "share" }
+                            if (pendingShare != null) {
+                                val mapping = requireNotNull(before.sharedGroups.find { it.groupId == selectedGroup.id }).people.entries.associate { it.value to it.key }
+                                val importedInvites = SharedBooks.json.parseToJsonElement(pendingShare.payload).jsonObject["p_participants"]?.jsonArray.orEmpty().mapNotNull { element ->
+                                    val person = element.jsonObject
+                                    val id = person["id"]?.jsonPrimitive?.content?.let(mapping::get)
+                                    val address = person["email"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let(EmailAddress::normalize)
+                                    if (id != null && address != null) id to address else null
+                                }.toMap()
+                                vm.cloud.sync().getOrThrow()
+                                before = requireNotNull(vm.book.value)
+                                require(before.pendingChanges.none { it.id == pendingShare.id }) { "This group is still waiting to finish sharing. Review its sync status before retrying." }
+                                confirmedInvites = confirmedInvites + importedInvites
+                            }
+                            val latestGroup = requireNotNull(before.groups.find { it.id == selectedGroup.id })
+                            val active = before.activeMemberIds(latestGroup).toSet()
+                            val removed = before.inactiveMemberIds(latestGroup)
+                            val shared = before.sharedGroups.any { it.groupId == selectedGroup.id }
+                            val additions = people.map { it.id }.filterNot { it in active || (shared && it in removed) }.toSet()
+                            if (additions.isNotEmpty()) {
+                                vm.addGroupMembers(selectedGroup.id, additions).getOrThrow()
+                                if (shared) confirmedInvites = confirmedInvites + people.filter { it.id in additions && it.email.isNotBlank() }.associate { it.id to EmailAddress.normalize(it.email) }
+                            }
+                            if (shareOnConfirmation) {
+                                vm.cloud.shareGroup(selectedGroup.id).getOrThrow()
+                                confirmedInvites = confirmedInvites + people.filter { it.email.isNotBlank() }.associate { it.id to EmailAddress.normalize(it.email) }
+                            }
+                            // New shared members receive their saved-email invitation
+                            // atomically from addMembers; only existing slots need a
+                            // separate targeted invitation.
+                            confirmMemberEmailInvitations(people.filter { it.id in emailInvites && shared && it.id !in additions }, confirmedInvites,
+                                send = { person -> vm.cloud.inviteEmail(selectedGroup.id, person.id, person.name, person.email) },
+                                onCompleted = { id, address -> confirmedInvites = confirmedInvites + (id to address) })
+                            onClose()
+                        } catch (failure: Exception) {
+                            if (failure is CancellationException) throw failure
+                            error = failure.message ?: "Could not confirm these members. Review the details and try again."
+                        } finally { localBusy = false }
+                    }
+                }
+            }, onDeselect = { id -> selected = selected - id; emailInvites = emailInvites - id }, confirmedInvites = confirmedInvites)
+        return
+    }
+    if (reviewInviteLink && currentGroup != null) {
+        GroupInviteLinkReviewScreen(currentGroup, shared = groupLink != null, busy = busy, error = error,
+            onBack = { if (!busy) { reviewInviteLink = false; error = null } }, onConfirm = ::shareGroup)
+        return
+    }
     BackHandler(onBack = onClose)
     Scaffold(topBar = { TopAppBar(title = { Text(if (group == null) "Add friends" else "Add members") }, navigationIcon = { ActionIcon("back", "Back", onClose) }, actions = {
         if (group != null) TextButton(onClick = {
-            if (!busy && selected.isNotEmpty()) { localBusy = true; error = null; scope.launch { try { vm.addGroupMembers(group.id, selected.toSet()).onSuccess { onClose() }.onFailure { error = it.message } } finally { localBusy = false } } }
-        }, enabled = !busy && canAddMembers && selected.isNotEmpty()) { Text(if (localBusy) "Adding…" else "Add (${selected.size})") }
+            if (!busy && selected.isNotEmpty()) { focus.clearFocus(); error = null; reviewMembers = true }
+        }, enabled = !busy && canAddMembers && selected.isNotEmpty()) { Text("Review (${selected.size})") }
     }) }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).imePadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item { OutlinedTextField(query, { query = it }, label = { Text("Enter name, email or phone number") }, singleLine = true, leadingIcon = { Glyph("search") }, modifier = Modifier.fillMaxWidth().padding(16.dp)) }
             if (group != null) item { Text("Add members with an email address, or choose Add without email. In shared groups, saved emails receive an invitation in Kitna.", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (!canAddMembers) item { Text("Only the group owner can add members.", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            item { ListItem(modifier = Modifier.clickable(enabled = !busy) { if (group != null) shareGroup() else shareFriend(null) }.heightIn(min = 56.dp), leadingContent = { Glyph("share") }, headlineContent = { Text("Share invite link") }) }
+            item { ListItem(modifier = Modifier.clickable(enabled = !busy) { if (group != null) { error = null; reviewInviteLink = true } else shareFriend(null) }.heightIn(min = 56.dp), leadingContent = { Glyph("share") }, headlineContent = { Text("Share invite link") }) }
             item { ListItem(modifier = Modifier.clickable(enabled = !busy && canAddMembers) { runCatching { contacts.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)) }.onFailure { error = "No contacts app is available. Add your friend manually." } }.heightIn(min = 56.dp), leadingContent = { Glyph("friends") }, headlineContent = { Text("Add from contacts") }) }
             item { ListItem(modifier = Modifier.clickable(enabled = !busy && canAddMembers) { manualEntry() }.heightIn(min = 56.dp), leadingContent = { Glyph("add") }, headlineContent = { Text(if (group == null) "Add manually" else "Add a new person") }) }
             if (group != null || '@' in query) item { ListItem(modifier = Modifier.clickable(enabled = !busy && canAddMembers) { if (cloud.session == null) { emailAfterSignIn = true; signIn() } else manualEntry(true) }.heightIn(min = 56.dp), leadingContent = { Glyph("mail") }, headlineContent = { Text("Invite by email") }) }
@@ -231,30 +308,34 @@ private val SelectedFriendsSaver = Saver<List<String>, ArrayList<String>>(save =
             try {
                 val address = EmailAddress.normalize(email)
                 require(group == null || inviteAfterSave || withoutEmail || address.isNotBlank()) { "Enter an email address, or choose Add without email." }
-                val existing = book.people.find { it.id != "self" && ((email.isNotBlank() && it.email.equals(email.trim(), true)) || (phone.isNotBlank() && it.phone.filter(Char::isDigit) == phone.filter(Char::isDigit)) || it.name.equals(name.trim(), true)) }
-                require(!inviteAfterSave || existing == null || existing.email.equals(email.trim(), true)) { "This name is already saved. Open that friend to add their email, then invite them." }
+                val existing = selectionBook.people.find { it.id != "self" && ((email.isNotBlank() && it.email.equals(email.trim(), true)) || (phone.isNotBlank() && it.phone.filter(Char::isDigit) == phone.filter(Char::isDigit)) || it.name.equals(name.trim(), true)) }
+                require(!inviteAfterSave || existing == null || (group != null && existing.email.isBlank()) || existing.email.equals(email.trim(), true)) { "This name is already saved. Open that friend to add their email, then invite them." }
                 val person = existing?.let { if (address.isNotBlank() && it.email.isBlank()) it.copy(email = address) else it } ?: Person(id = personId, name = name.trim(), email = address, phone = phone)
                 require(group == null || withoutEmail || person.email.isNotBlank()) { "Add their email first, or choose Add without email." }
-                if (existing != person) vm.savePerson(person).getOrThrow()
-                if (person.hiddenFromFriends) vm.restorePerson(person.id).getOrThrow()
-                if (inviteAfterSave) {
-                    if (group != null) {
-                        if (person.id !in members && !(groupLink != null && person.id in formerMembers)) vm.addGroupMembers(group.id, setOf(person.id)).getOrThrow()
-                        vm.cloud.inviteEmail(group.id, person.id, person.name, email).getOrThrow()
-                    } else vm.cloud.sendFriendEmail(person.id, email).getOrThrow()
-                    notice = "Invitation ready. They can accept in Kitna."
-                } else { if (group != null && person.id !in members) selected = ArrayList((selected + person.id).distinct()); notice = if (existing == null) "${person.name} added" else "${person.name} is already a friend" }
-                manual = false
+                if (group != null) {
+                    BookActions.savePerson(selectionBook, person)
+                    stageMember(person)
+                    if (person.id !in members || inviteAfterSave) selected = ArrayList((selected + person.id).distinct())
+                    if (inviteAfterSave) { emailInvites = (emailInvites + person.id).distinct(); reviewMembers = true }
+                    notice = "${person.name} selected. Review before confirming."
+                    manual = false
+                } else {
+                    if (existing != person) vm.savePerson(person).getOrThrow()
+                    if (person.hiddenFromFriends) vm.restorePerson(person.id).getOrThrow()
+                    if (inviteAfterSave) { vm.cloud.sendFriendEmail(person.id, email).getOrThrow(); notice = "Invitation ready. They can accept in Kitna." }
+                    else notice = if (existing == null) "${person.name} added" else "${person.name} is already a friend"
+                    manual = false
+                }
             } catch (failure: Exception) { if (failure is CancellationException) throw failure; error = failure.message ?: "Could not add this friend." }
             finally { localBusy = false }
         } }
-    }, enabled = !busy && name.isNotBlank() && (!inviteAfterSave || email.isNotBlank()) && (group == null || withoutEmail || email.isNotBlank()), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (busy) "Adding…" else if (inviteAfterSave) "Invite" else if (group != null) "Select member" else "Add friend") }
+    }, enabled = !busy && name.isNotBlank() && (!inviteAfterSave || email.isNotBlank()) && (group == null || withoutEmail || email.isNotBlank()), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (busy) "Preparing…" else if (inviteAfterSave && group != null) "Review invitation" else if (inviteAfterSave) "Invite" else if (group != null) "Select member" else "Add friend") }
             TextButton({ manual = false }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Cancel") }
         }
     }
-    memberEmailId?.let { id -> book.people.find { it.id == id }?.let { person ->
+    memberEmailId?.let { id -> selectionBook.people.find { it.id == id }?.let { person ->
         GroupMemberEmailPrompt(person, busy, onDismiss = { memberEmailId = null },
-            onSaveEmail = { address -> vm.savePerson(person.copy(email = address)) },
+            onSaveEmail = { address -> runCatching { val updated = person.copy(email = address); BookActions.savePerson(selectionBook, updated); stageMember(updated) } },
             onSelected = { selected = ArrayList((selected + person.id).distinct()); memberEmailId = null })
     } }
 }

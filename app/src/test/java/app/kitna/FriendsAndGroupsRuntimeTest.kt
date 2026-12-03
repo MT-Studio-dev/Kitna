@@ -72,7 +72,9 @@ class FriendsAndGroupsRuntimeTest {
         compose.onNodeWithText("Already in group").assertExists()
         compose.onNodeWithText("Sam").performScrollTo().performClick()
         compose.onNodeWithText("Rahul").performScrollTo().performClick()
-        compose.onNodeWithText("Add (2)").performClick()
+        compose.onNodeWithText("Review (2)").performClick()
+        assertEquals(setOf("self", "alex"), vm.book.value!!.groups.single().members.toSet())
+        compose.onNodeWithText("Add members").performClick()
         compose.waitUntil(10_000) { closed }
         assertEquals(setOf("self", "alex", "sam", "rahul"), vm.book.value!!.groups.single().members.toSet())
         assertEquals(4, vm.book.value!!.groups.single().members.size)

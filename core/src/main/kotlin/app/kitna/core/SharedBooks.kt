@@ -13,7 +13,7 @@ import java.util.UUID
 @Serializable data class RemoteParticipant(val id: String, val name: String, val userId: String? = null, val active: Boolean = true)
 @Serializable data class RemoteRecord(val kind: String, val id: String, val payload: JsonObject, val version: Long, val actorId: String? = null, val imported: Boolean = false)
 @Serializable data class RemoteRevision(val id: String, val expense: Expense, val reason: String, val time: Long, val actorId: String? = null)
-@Serializable data class RemoteActivity(val id: String, val message: String, val time: Long, val actorId: String? = null)
+@Serializable data class RemoteActivity(val id: String, val message: String, val time: Long, val actorId: String? = null, val expenseId: String? = null, val settlementId: String? = null)
 @Serializable data class SharedSnapshot(
     val group: RemoteGroup, val participants: List<RemoteParticipant>, val records: List<RemoteRecord> = emptyList(),
     val revisions: List<RemoteRevision> = emptyList(), val activity: List<RemoteActivity> = emptyList(),
@@ -83,7 +83,9 @@ object SharedBooks {
             add("revision", it.id, json.encodeToJsonElement(it.copy(id = recordId(link, "revision", it.id), expense = expense(it.expense, remoteId, people, recordId(link, "expense", it.expense.id)))).jsonObject)
         }
         book.activity.filter { it.groupId == groupId }.forEach {
-            add("activity", it.id, json.encodeToJsonElement(it.copy(id = recordId(link, "activity", it.id), groupId = remoteId)).jsonObject)
+            add("activity", it.id, json.encodeToJsonElement(it.copy(id = recordId(link, "activity", it.id), groupId = remoteId,
+                expenseId = it.expenseId?.let { id -> recordId(link, "expense", id) },
+                settlementId = it.settlementId?.let { id -> recordId(link, "settlement", id) })).jsonObject)
         }
         link = link.copy(entities = entities, versions = records.filter { it.getValue("kind").jsonPrimitive.content in setOf("expense", "settlement", "comment") }
             .associate { entityKey(it.getValue("kind").jsonPrimitive.content, it.getValue("id").jsonPrimitive.content) to 1L } + (entityKey("group", remoteId) to 1L))
@@ -211,12 +213,26 @@ object SharedBooks {
         val versions = snapshot.records.associate { entityKey(it.kind, it.id) to it.version } + (entityKey("group", snapshot.group.id) to snapshot.group.version)
         val link = SharedGroupLink(localGroupId, snapshot.group.id, accountId, snapshot.myParticipantId, peopleMap, entities, userIds, versions, snapshot)
         val oldExpenseIds = book.expenses.filter { it.groupId == localGroupId }.map { it.id }.toSet()
+        val previousActivity = book.activity.filter { it.groupId == localGroupId }.associateBy { it.id }
+        val activity = snapshot.activity.map { remote ->
+            val id = localId("activity", remote.id)
+            val previous = previousActivity[id]?.takeIf { it.message == remote.message && it.time == remote.time }
+            // Older share RPCs import activity text/time but omit its target
+            // columns. Keep this device's exact existing link for the same
+            // event, provided its target still belongs to the projected group.
+            // Never guess a target from text, timestamps alone or another group.
+            if (remote.expenseId != null || remote.settlementId != null) Activity(id, localGroupId, remote.message, remote.time,
+                remote.expenseId?.let { localId("expense", it) }, remote.settlementId?.let { localId("settlement", it) })
+            else Activity(id, localGroupId, remote.message, remote.time,
+                previous?.expenseId?.takeIf { target -> expenses.any { it.id == target } },
+                previous?.settlementId?.takeIf { target -> payments.any { it.id == target } })
+        }
         var result = book.copy(people = people, groups = book.groups.filterNot { it.id == localGroupId } + group,
             expenses = book.expenses.filterNot { it.groupId == localGroupId } + expenses,
             settlements = book.settlements.filterNot { it.groupId == localGroupId } + payments,
             comments = book.comments.filterNot { it.expenseId in oldExpenseIds } + comments,
             revisions = book.revisions.filterNot { it.expense.groupId == localGroupId } + snapshot.revisions.map { ExpenseRevision(localId("revision", it.id), localExpense(it.expense), it.reason, it.time) },
-            activity = book.activity.filterNot { it.groupId == localGroupId } + snapshot.activity.map { Activity(localId("activity", it.id), localGroupId, it.message, it.time) },
+            activity = book.activity.filterNot { it.groupId == localGroupId } + activity,
             sharedGroups = book.sharedGroups.filterNot { it.groupId == localGroupId } + link,
             pendingChanges = book.pendingChanges.filterNot { it.id == acknowledged })
         // Apply retained drafts over the latest accepted server snapshot. Their

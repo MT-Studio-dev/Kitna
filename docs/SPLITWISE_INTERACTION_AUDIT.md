@@ -1,6 +1,23 @@
 # Splitwise interaction audit
 
-Observed on the connected Android phone on 2–3 December 2026. Kitna was compared with the current working source for version 0.8.1. This is a list of concrete follow-up changes, not a claim that the entire Splitwise experience has already been reproduced.
+Observed on the connected Android phone on 2–3 December 2026. Kitna was compared with the current working source for version 0.8.1. The comparison below records what was observed and tracks the changes made since that walkthrough.
+
+## Implementation since the walkthrough
+
+| Area | In the 0.8.2 build |
+| --- | --- |
+| Friends | Open the gear to edit a name or email, visit a shared group or remove a settled friend from the list. Remind shows the recipient and amount before opening Android sharing. |
+| Groups | Filter by who owes whom. Group details has Balances and Totals. Totals shows spending, your share and its percentage for the chosen period. Fully settled history can be expanded and searched. |
+| Group settings and members | Membership and link invitations have separate entry points. Review people and invitation effects before confirming. Advanced settings includes debt simplification and a personal default of equal or custom shares for new expenses in this group. |
+| Expenses | Choose a payer or enter multiple paid amounts on a dedicated screen. The footer shows how much remains. Split methods have separate tabs. A solo group's first bill offers member review while retaining the draft. Expense details keeps the comment field above the keyboard. |
+| Repayments | Choose a balance or select the payer and recipient. Record payment is at the bottom. Tap a saved payment for details, Edit, Delete or Restore. |
+| Activity and appearance | New expense, comment and repayment events can open their record. Historical events without a reliable link open the group when available. Account settings has a dedicated Appearance screen. |
+
+### Remaining follow-ups
+
+- Compare contacts, camera, receipt, date and category pickers on a disposable draft. Exercise permission denial, cancellation and returning with partially entered data.
+- Evaluate payment comments, currency conversion, charts, whiteboard, QR and payment integrations as individual features. Each needs its own data model or workflow before adding a button.
+- Check account security and notification preference flows side by side. Test the new shared interactions on two signed-in devices, including interruptions and reconnects.
 
 ## Scope and evidence
 
@@ -23,9 +40,9 @@ Camera capture, receipt import, currency conversion, payment integrations, chart
 
 Removing a person from **Friends** and removing a person from **a group** are separate actions. The former changes the local list. The latter changes membership and must continue to preserve expense identities and enforce the group's balance and permission rules.
 
-## Recommended implementation order
+## Original comparison against 0.8.1
 
-P1 changes cover common actions and navigation. P2 changes improve consistency and discoverability. P3 items need further product decisions or inspection. All rows below are remaining work unless the row explicitly says to preserve existing behavior.
+P1 changes cover common actions and navigation. P2 changes improve consistency and discoverability. P3 items need further product decisions or inspection. The rows describe the starting point. The implementation table above tracks the current build.
 
 | Priority | Screen/action | Observed Splitwise button position and next screen | Current Kitna behavior | Concrete change to make |
 | --- | --- | --- | --- | --- |
@@ -64,7 +81,7 @@ P1 changes cover common actions and navigation. P2 changes improve consistency a
 
 Use a disposable group with fictional local data, or an explicitly authorized shared test group. Check the same sequence in both apps: create group → review members → add expense → change payer → multiple payers → each split method → cancel and resume → inspect expense → record payment → inspect payment → open from Activity → remove member/friend → delete and restore group. Verify balances after each committed step, a stable Back destination, visible validation, keyboard access to the final action and no duplicate record on retry.
 
-These follow-up interactions are not part of the current removal/deletion fix. They should be delivered in small groups with observable acceptance checks, rather than describing the app as fully matching Splitwise after a few button changes.
+Use this sequence again when the remaining pickers and shared workflows change.
 
 ## Reference notes
 

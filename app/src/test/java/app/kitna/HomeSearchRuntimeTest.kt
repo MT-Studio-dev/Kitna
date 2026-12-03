@@ -67,6 +67,8 @@ class HomeSearchRuntimeTest {
         compose.onNodeWithText("Search all records").performTextReplacement("UPI 450")
         compose.onNodeWithText("Alex Rao paid You").assertIsDisplayed()
         compose.onNodeWithText("Alex Rao paid You").performClick()
+        compose.onNodeWithText("Payment details").assertIsDisplayed()
+        compose.onNodeWithText("Edit").performClick()
         compose.onNodeWithText("Edit repayment").assertIsDisplayed()
         compose.onNodeWithText("Amount · ₹").assertTextContains("450.00")
     }

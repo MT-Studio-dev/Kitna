@@ -3,7 +3,8 @@ package app.kitna.core
 /** Pure book mutations. LocalStore validates and atomically persists each result. */
 object BookActions {
     private fun name(value: String): String = value.trim().also { require(it.isNotEmpty() && it.length <= 100) { "Enter a name between 1 and 100 characters." } }
-    private fun event(book: Book, group: String = "", message: String) = book.copy(activity = book.activity + Activity(groupId = group, message = message))
+    private fun event(book: Book, group: String = "", message: String, expenseId: String? = null, settlementId: String? = null) =
+        book.copy(activity = book.activity + Activity(groupId = group, message = message, expenseId = expenseId, settlementId = settlementId))
     private fun activeGroup(book: Book, id: String) = book.groups.firstOrNull { it.id == id }?.also { require(!it.deleted) { "Restore this deleted group first." }; require(!it.archived) { "Restore this archived group first." } } ?: throw IllegalArgumentException("Group no longer exists.")
 
     fun addPerson(book: Book, value: String): Book {
@@ -191,19 +192,19 @@ object BookActions {
             (clean.shares.keys - old?.shares.orEmpty().keys).none { it in inactive }) { "Former group members cannot be added to an expense." }
         if (old == clean) return book
         return event(book.copy(expenses = book.expenses.filterNot { it.id == clean.id } + clean,
-            revisions = if (old == null) book.revisions else book.revisions + ExpenseRevision(expense = old, reason = "Before edit")), clean.groupId, "${if (old == null) "Added" else "Updated"} ${clean.description}")
+            revisions = if (old == null) book.revisions else book.revisions + ExpenseRevision(expense = old, reason = "Before edit")), clean.groupId, "${if (old == null) "Added" else "Updated"} ${clean.description}", expenseId = clean.id)
     }
     fun deleteExpense(book: Book, id: String): Book {
         val old = book.expenses.firstOrNull { it.id == id } ?: throw IllegalArgumentException("Expense no longer exists.")
         activeGroup(book, old.groupId)
         require(!old.deleted) { "Expense is already deleted." }
-        return event(book.copy(expenses = book.expenses.map { if (it.id == id) it.copy(deleted = true) else it }, revisions = book.revisions + ExpenseRevision(expense = old, reason = "Before deletion")), old.groupId, "Deleted ${old.description}")
+        return event(book.copy(expenses = book.expenses.map { if (it.id == id) it.copy(deleted = true) else it }, revisions = book.revisions + ExpenseRevision(expense = old, reason = "Before deletion")), old.groupId, "Deleted ${old.description}", expenseId = old.id)
     }
     fun restoreExpense(book: Book, id: String): Book {
         val old = book.expenses.firstOrNull { it.id == id } ?: throw IllegalArgumentException("Expense no longer exists.")
         activeGroup(book, old.groupId)
         require(old.deleted) { "Expense is not deleted." }
-        return event(book.copy(expenses = book.expenses.map { if (it.id == id) it.copy(deleted = false) else it }, revisions = book.revisions + ExpenseRevision(expense = old, reason = "Before restore")), old.groupId, "Restored ${old.description}")
+        return event(book.copy(expenses = book.expenses.map { if (it.id == id) it.copy(deleted = false) else it }, revisions = book.revisions + ExpenseRevision(expense = old, reason = "Before restore")), old.groupId, "Restored ${old.description}", expenseId = old.id)
     }
     fun saveSettlement(book: Book, settlement: Settlement): Book {
         val group = activeGroup(book, settlement.groupId)
@@ -212,7 +213,7 @@ object BookActions {
         val old = book.settlements.firstOrNull { it.id == settlement.id }
         require(old == null || old.groupId == settlement.groupId) { "A repayment cannot be moved between groups." }
         if (old == settlement.copy(reference = settlement.reference.trim())) return book
-        return event(book.copy(settlements = book.settlements.filterNot { it.id == settlement.id } + settlement.copy(reference = settlement.reference.trim())), group.id, if (old == null) "Recorded repayment · ${settlement.method}" else "Updated repayment · ${settlement.method}")
+        return event(book.copy(settlements = book.settlements.filterNot { it.id == settlement.id } + settlement.copy(reference = settlement.reference.trim())), group.id, if (old == null) "Recorded repayment · ${settlement.method}" else "Updated repayment · ${settlement.method}", settlementId = settlement.id)
     }
     fun saveDirectSettlement(book: Book, settlement: Settlement, friendId: String): Book {
         val saved = book.settlements.firstOrNull { it.id == settlement.id }
@@ -229,7 +230,7 @@ object BookActions {
         val old = book.settlements.firstOrNull { it.id == id } ?: throw IllegalArgumentException("Repayment no longer exists.")
         activeGroup(book, old.groupId)
         require(!old.deleted) { "Repayment is already deleted." }
-        return event(book.copy(settlements = book.settlements.map { if (it.id == id) it.copy(deleted = true) else it }), old.groupId, "Deleted repayment · ${old.method}")
+        return event(book.copy(settlements = book.settlements.map { if (it.id == id) it.copy(deleted = true) else it }), old.groupId, "Deleted repayment · ${old.method}", settlementId = old.id)
     }
     fun comment(book: Book, expenseId: String, text: String, authorId: String): Book {
         return saveComment(book, Comment(expenseId = expenseId, text = text, authorId = authorId))
@@ -244,6 +245,6 @@ object BookActions {
         require(old == null || old.expenseId == clean.expenseId) { "A comment cannot be moved between expenses." }
         require(clean.authorId == old?.authorId || clean.authorId in book.activeMemberIds(group)) { "Choose an active group member as the comment author." }
         if (old == clean) return book
-        return event(book.copy(comments = book.comments.filterNot { it.id == clean.id } + clean), expense.groupId, "${if (old == null) "Commented on" else "Updated comment on"} ${expense.description}")
+        return event(book.copy(comments = book.comments.filterNot { it.id == clean.id } + clean), expense.groupId, "${if (old == null) "Commented on" else "Updated comment on"} ${expense.description}", expenseId = expense.id)
     }
 }

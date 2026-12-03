@@ -20,6 +20,7 @@ alter table storage.objects enable row level security; grant usage on schema pub
 for (const name of ['202611240001_shared_groups.sql','202611240002_invitation_codes.sql','202611250001_simplified_collaboration.sql']) await db.exec(await readFile(new URL('../migrations/'+name,import.meta.url),'utf8'));
 const migration=await readFile(new URL('../migrations/20261202183301_group_deletion.sql',import.meta.url),'utf8');
 await db.exec(migration);
+await db.exec(await readFile(new URL("../migrations/20261203010101_activity_record_links.sql",import.meta.url),"utf8"));
 const owner=randomUUID(),peer=randomUUID(),outsider=randomUUID();
 for(const id of [owner,peer,outsider])await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())',[id,id+'@example.test']);
 const types={kitna_share_group:['uuid','jsonb','jsonb','jsonb'],kitna_status:[],kitna_set_group_deleted:['uuid','uuid','bigint','bigint','boolean'],kitna_invite:['uuid','uuid'],kitna_accept_invite:['text'],kitna_sync:['jsonb'],kitna_apply:['uuid','uuid','text','uuid','bigint','jsonb']};
@@ -130,4 +131,16 @@ test('migration safely reapplies without changing records and removes the unsafe
   const s = await rpc('kitna_status');
   assert.equal(s.schemaVersion, 3);
   assert.equal(s.groupDeletionReady, true);
+});
+
+test('shared activity links to exact records even when descriptions match', async () => {
+  const g = await share();
+  const bill = {...g.bill, id: randomUUID()};
+  const added = await rpc('kitna_apply', [randomUUID(), g.id, 'expense', bill.id, 0, bill]);
+  assert.ok(added.activity.some(entry => entry.expenseId === bill.id));
+  const payment = {id:randomUUID(), groupId:g.id, from:g.other, to:g.self, amount:50, method:'Cash', date:'2026-12-02', deleted:false, reference:''};
+  await rpc('kitna_apply', [randomUUID(), g.id, 'settlement', payment.id, 0, payment]);
+  await as(peer);
+  const shared = (await rpc('kitna_sync', [{}])).groups.find(group => group.group.id === g.id);
+  assert.ok(shared.activity.some(entry => entry.settlementId === payment.id && !entry.expenseId));
 });

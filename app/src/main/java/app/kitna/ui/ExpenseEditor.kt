@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.kitna.KitnaViewModel
 import app.kitna.core.*
+import app.kitna.data.GroupSplitPreference
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -97,6 +98,8 @@ internal fun expenseAllocations(total: Long, people: Set<String>, mode: String, 
     val historicalMembers = if (existing != null && !duplicate) existing.payers.keys + existing.shares.keys else emptySet()
     val members = (group?.let { book.activeMemberIds(it) + historicalMembers } ?: listOf("self") + companions).distinct()
     val splitTemplate = existing?.takeUnless { duplicate && (it.payers.keys + it.shares.keys).any { id -> id !in members } }
+    val splitDefaults = remember(context) { GroupSplitPreference(context) }
+    val defaultSplit = remember(initialContext) { if (existing == null) group?.let { splitDefaults.read(book, it, vm.cloud.state.value.session?.id) } else null }
     val expenseId = rememberSaveable { if (duplicate) newId() else existing?.id ?: newId() }
     var description by rememberSaveable { mutableStateOf(existing?.description.orEmpty()) }
     var amount by rememberSaveable { mutableStateOf(existing?.amount?.let(::entryAmount).orEmpty()) }
@@ -105,13 +108,15 @@ internal fun expenseAllocations(total: Long, people: Set<String>, mode: String, 
     var date by rememberSaveable { mutableStateOf(if (duplicate) LocalDate.now().toString() else existing?.date ?: LocalDate.now().toString()) }
     var notes by rememberSaveable { mutableStateOf(existing?.notes.orEmpty()) }
     var photos by rememberSaveable(stateSaver = ExpensePhotosSaver) { mutableStateOf(if (duplicate) emptyList() else existing?.receipts.orEmpty()) }
-    var mode by rememberSaveable { mutableStateOf(splitTemplate?.splitMode?.takeIf { it in expenseModes } ?: "Equal") }
+    var mode by rememberSaveable { mutableStateOf(splitTemplate?.splitMode?.takeIf { it in expenseModes } ?: defaultSplit?.mode ?: "Equal") }
     var payer by rememberSaveable { mutableStateOf(splitTemplate?.payers?.keys?.firstOrNull() ?: "self") }
     var multiple by rememberSaveable { mutableStateOf((splitTemplate?.payers?.size ?: 0) > 1) }
     var paid by rememberSaveable(stateSaver = ExpenseTextMapSaver) { mutableStateOf(splitTemplate?.payers?.mapValues { entryAmount(it.value) } ?: emptyMap()) }
     var participants by rememberSaveable(stateSaver = ExpenseIdsSaver) { mutableStateOf(splitTemplate?.shares?.keys?.toList() ?: members) }
-    var values by rememberSaveable(stateSaver = ExpenseTextMapSaver) { mutableStateOf(if (splitTemplate == null) emptyMap() else if (mode == "Exact amounts") splitTemplate.shares.mapValues { entryAmount(it.value) } else splitTemplate.splitWeights.mapValues { if (mode in listOf("Percentages", "Adjustments")) entryAmount(it.value) else it.value.toString() }) }
+    var values by rememberSaveable(stateSaver = ExpenseTextMapSaver) { mutableStateOf(if (splitTemplate == null) defaultSplit?.weights?.mapValues { it.value.toString() }.orEmpty() else if (mode == "Exact amounts") splitTemplate.shares.mapValues { entryAmount(it.value) } else splitTemplate.splitWeights.mapValues { if (mode in listOf("Percentages", "Adjustments")) entryAmount(it.value) else it.value.toString() }) }
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
+    var reviewedMembers by rememberSaveable(stateSaver = ExpenseIdsSaver) { mutableStateOf(emptyList<String>()) }
+    var memberAccountNotice by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var newName by rememberSaveable { mutableStateOf("") }
     var newEmail by rememberSaveable { mutableStateOf("") }
@@ -139,7 +144,8 @@ internal fun expenseAllocations(total: Long, people: Set<String>, mode: String, 
     fun chooseContext(id: String) {
         contextId = id
         val active = book.groups.find { it.id == id }?.let(book::activeMemberIds) ?: (listOf("self") + companions)
-        participants = active; payer = "self"; multiple = false; paid = emptyMap(); values = emptyMap(); mode = "Equal"
+        val defaults = if (existing == null) book.groups.find { it.id == id }?.let { splitDefaults.read(book, it, vm.cloud.state.value.session?.id) } else null
+        participants = active; payer = "self"; multiple = false; paid = emptyMap(); values = defaults?.weights?.mapValues { it.value.toString() }.orEmpty(); mode = defaults?.mode ?: "Equal"
         clearProblem("participants"); sheet = null; query = ""
     }
     fun toggleFriend(id: String) {
@@ -157,7 +163,6 @@ internal fun expenseAllocations(total: Long, people: Set<String>, mode: String, 
         friendDetails = newEmail.isNotEmpty() || newPhone.isNotEmpty()
         sheet = "newFriend"
     }
-    val allocations = runCatching { expenseAllocations(Accounting.money(amount), participants.filter { it in members }.toSet(), mode, values) }
     val save = {
         if (!localBusy && !saving && !receiptBusy && !completed) {
             // Set synchronously before launching: a second tap cannot enqueue another save.
@@ -170,6 +175,7 @@ internal fun expenseAllocations(total: Long, people: Set<String>, mode: String, 
                     val total = Accounting.money(amount)
                     require(total > 0) { "Enter a positive amount." }
                     checking = "participants"
+                    require(contextId.isEmpty() || (group != null && !group.deleted)) { "This group is no longer available. Choose another group or return to your groups." }
                     require(members.isNotEmpty()) { "Choose who is sharing this expense." }
                     checking = "split"
                     val split = expenseAllocations(total, participants.filter { it in members }.toSet(), mode, values)
@@ -189,6 +195,30 @@ internal fun expenseAllocations(total: Long, people: Set<String>, mode: String, 
                 localBusy = false
             }
         }
+    }
+    if (sheet == "payers") {
+        ExpensePayersScreen(amount, members, ::personName, payer, multiple, paid,
+            onApply = { selected, isMultiple, contributions -> payer = selected; multiple = isMultiple; paid = contributions; clearProblem("payers"); keyboard?.hide(); sheet = null },
+            onClose = { keyboard?.hide(); sheet = null })
+        return
+    }
+    if (sheet == "split") {
+        ExpenseSplitScreen(amount, members, ::personName, mode, participants, values,
+            onApply = { selectedMode, selectedPeople, inputs -> mode = selectedMode; participants = selectedPeople; values = inputs; clearProblem("split"); keyboard?.hide(); sheet = null },
+            onClose = { keyboard?.hide(); sheet = null })
+        return
+    }
+    if (sheet == "members" && namedGroup != null) {
+        AddFriendsScreen(book, vm, namedGroup, onClose = {
+            val latest = vm.book.value
+            val active = latest?.groups?.find { it.id == namedGroup.id }?.let { latest.activeMemberIds(it) }
+            if (active != null && mode == "Equal" && participants.toSet() == reviewedMembers.toSet()) participants = active
+            sheet = null
+        }, onAccount = { memberAccountNotice = true })
+        if (memberAccountNotice) AlertDialog(onDismissRequest = { memberAccountNotice = false }, title = { Text("Your expense draft is kept") },
+            text = { Text("To share this group, sign in from Account after saving or closing this expense. You can add local members without an email here.") },
+            confirmButton = { TextButton({ memberAccountNotice = false }) { Text("OK") } })
+        return
     }
     Scaffold(containerColor = MaterialTheme.colorScheme.background,
         topBar = { Surface { Row(Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -223,10 +253,17 @@ internal fun expenseAllocations(total: Long, people: Set<String>, mode: String, 
                     if (query.isNotBlank()) {
                         val matches = allPeople.filter { it.id != "self" && (it.name.contains(query, true) || it.email.contains(query, true) || it.phone.contains(query, true)) && it.id !in companions }.take(5)
                         matches.forEach { p -> ListItem(modifier = Modifier.clickable { toggleFriend(p.id); query = "" }, headlineContent = { Text(p.name) }, leadingContent = { Avatar(p.name, size = 36) }) }
-                        book.groups.filter { !it.archived && it.kind !in setOf("Direct", "Non-group", "Personal") && it.name.contains(query, true) }.take(3).forEach { g -> ListItem(modifier = Modifier.clickable { chooseContext(g.id) }, headlineContent = { Text(g.name) }, leadingContent = { Glyph("groups") }) }
+                        book.activeGroups().filter { !it.archived && !it.isNonGroup && it.kind != "Personal" && it.name.contains(query, true) }.take(3).forEach { g -> ListItem(modifier = Modifier.clickable { chooseContext(g.id) }, headlineContent = { Text(g.name) }, leadingContent = { Glyph("groups") }) }
                         TextButton(onClick = { newFriend() }) { Glyph("add"); Spacer(Modifier.width(8.dp)); Text("Add a new friend") }
                     } else if (companions.isEmpty()) TextButton(onClick = { sheet = "people" }) { Text("Choose friends") }
                 }
+            }
+            if (namedGroup != null && existing == null && book.activeMemberIds(namedGroup).size == 1 && book.expenses.none { it.groupId == namedGroup.id && !it.deleted }) {
+                OutlinedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Only you are in this group", fontWeight = FontWeight.SemiBold)
+                    Text("This first expense will be assigned entirely to you. Add anyone who should share it, or continue with just yourself.", style = MaterialTheme.typography.bodyMedium)
+                    TextButton(onClick = { reviewedMembers = members; keyboard?.hide(); sheet = "members" }, enabled = !busy) { Text("Review group members") }
+                } }
             }
             EntryProblem(problem.takeIf { problemField == "participants" })
             Spacer(Modifier.height(4.dp))
@@ -256,39 +293,11 @@ internal fun expenseAllocations(total: Long, people: Set<String>, mode: String, 
     if (sheet != null) ModalBottomSheet(onDismissRequest = { if (!receiptBusy && !localBusy) sheet = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(when(sheet) { "payers" -> "Who paid?"; "split" -> "Split expense"; "category" -> "Category"; "group" -> "Choose group"; "notes" -> "Notes"; "receipt" -> "Receipt photos"; "newFriend" -> "Add a friend"; else -> "Choose friends" }, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                Text(when(sheet) { "category" -> "Category"; "group" -> "Choose group"; "notes" -> "Notes"; "receipt" -> "Receipt photos"; "newFriend" -> "Add a friend"; else -> "Choose friends" }, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 TextButton(onClick = { if (!receiptBusy && !localBusy) sheet = null }) { Text("Done") }
             }
             Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when(sheet) {
-                "payers" -> {
-                    members.forEach { id -> Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { payer = id; multiple = false; clearProblem("payers"); sheet = null }, verticalAlignment = Alignment.CenterVertically) { RadioButton(!multiple && payer == id, onClick = { payer = id; multiple = false; clearProblem("payers"); sheet = null }); Text(if (id == "self") "You" else personName(id)) } }
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { multiple = !multiple; clearProblem("payers") }, verticalAlignment = Alignment.CenterVertically) { Checkbox(multiple, onCheckedChange = { multiple = it; clearProblem("payers") }, modifier = Modifier.semantics { contentDescription = "Multiple people paid" }); Text("Multiple people paid") }
-                    if (multiple) {
-                        val summary = runCatching { PayerAllocation.summary(Accounting.money(amount), members.map { Accounting.money(paid[it].orEmpty().ifBlank { "0" }) }) }
-                        summary.getOrNull()?.let { Text(if (it.remaining < 0) "Overpaid: ${money(it.overpaid)}" else "Remaining: ${money(it.remaining)}", color = if (it.remaining < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold) }
-                        members.forEach { id ->
-                            OutlinedTextField(paid[id].orEmpty(), { paid = paid + (id to it); clearProblem("payers") }, label = { Text("${personName(id)} paid · ₹") }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                            val remaining = runCatching { PayerAllocation.summary(Accounting.money(amount), members.filter { it != id }.map { Accounting.money(paid[it].orEmpty().ifBlank { "0" }) }).remaining.also { require(it >= 0) } }.getOrNull()
-                            TextButton(onClick = { remaining?.let { paid = paid + (id to entryAmount(it)); clearProblem("payers") } }, enabled = remaining != null, modifier = Modifier.align(Alignment.End).semantics { contentDescription = "Use remaining for ${personName(id)}" }) { Text("Use remaining") }
-                        }
-                        EntryProblem(summary.exceptionOrNull()?.message.takeIf { amount.isNotBlank() })
-                    }
-                }
-                "split" -> {
-                    var expanded by remember { mutableStateOf(false) }
-                    Box { OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) { Text(mode); Spacer(Modifier.weight(1f)); Glyph("expand") }; DropdownMenu(expanded, { expanded = false }) { expenseModes.forEach { choice -> DropdownMenuItem(text = { Text(choice) }, onClick = { if (mode != choice) { mode = choice; values = emptyMap() }; clearProblem("split"); expanded = false }) } } }
-                    if (mode == "Adjustments") Text("Add an extra or reduced amount. The remainder is shared equally.", style = MaterialTheme.typography.bodyMedium)
-                    members.forEach { id ->
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { participants = if (id in participants) participants - id else participants + id; clearProblem("split") }, verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(id in participants, onCheckedChange = { selected -> participants = if (selected) (participants + id).distinct() else participants - id; clearProblem("split") }, modifier = Modifier.semantics { contentDescription = "Include ${personName(id)}" })
-                            Text(personName(id), Modifier.weight(1f)); allocations.getOrNull()?.first?.get(id)?.let { Text(money(it), fontWeight = FontWeight.SemiBold) }
-                        }
-                        if (id in participants && mode != "Equal") OutlinedTextField(values[id].orEmpty(), { values = values + (id to it); clearProblem("split") }, label = { Text(when(mode) { "Percentages" -> "Percentage · %"; "Shares" -> "Shares · default 1"; "Adjustments" -> "Adjustment · ₹ (use - to reduce)"; else -> "Exact amount · ₹" }) }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = if (mode == "Shares") KeyboardType.Number else KeyboardType.Decimal))
-                    }
-                    if (mode == "Exact amounts" || mode == "Percentages") runCatching { val entered = participants.filter { it in members }.map { Accounting.money(values[it].orEmpty().ifBlank { "0" }) }.fold(0L, Math::addExact); val remaining = (if (mode == "Percentages") 10000L else Accounting.money(amount)) - entered; if (mode == "Percentages") "Unallocated: ${entryAmount(remaining)}%" else "Unallocated: ${money(remaining)}" }.getOrNull()?.let { Text(it, fontWeight = FontWeight.SemiBold) }
-                    EntryProblem(allocations.exceptionOrNull()?.message.takeIf { amount.isNotBlank() })
-                }
                 "category" -> {
                     Row(verticalAlignment = Alignment.CenterVertically) { Text("Suggest from description", Modifier.weight(1f)); Switch(autoCategory, { autoCategory = it; if (it) category = ExpenseCategories.suggest(description) ?: "General" }, Modifier.semantics { contentDescription = "Auto-categorize expenses" }) }
                     (expenseCategories + category).distinct().forEach { value -> ListItem(headlineContent = { Text(value) }, leadingContent = { CategoryIcon(value, size = 28) }, trailingContent = { if (category == value) Glyph("check") }, modifier = Modifier.clickable { category = value; autoCategory = false; sheet = null }) }
@@ -318,6 +327,150 @@ internal fun expenseAllocations(total: Long, people: Set<String>, mode: String, 
         }
     }
     if (discard) AlertDialog(onDismissRequest = { discard = false }, title = { Text("Discard changes?") }, text = { Text("Your unsaved expense will be lost.") }, confirmButton = { TextButton(onClick = onClose) { Text("Discard") } }, dismissButton = { TextButton(onClick = { discard = false }) { Text("Keep editing") } })
+}
+
+/** Child allocations are drafts until Save; cancelling never changes the expense. */
+@Composable private fun ExpensePayersScreen(
+    amount: String, members: List<String>, personName: (String) -> String,
+    payer: String, multiple: Boolean, contributions: Map<String, String>,
+    onApply: (String, Boolean, Map<String, String>) -> Unit, onClose: () -> Unit
+) {
+    var enteringAmounts by rememberSaveable { mutableStateOf(multiple) }
+    var draft by rememberSaveable(stateSaver = ExpenseTextMapSaver) { mutableStateOf(contributions.filterKeys { it in members }) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val total = runCatching { Accounting.money(amount).also { require(it > 0) { "Enter an expense amount greater than zero first." } } }
+    val summary = runCatching { PayerAllocation.summary(total.getOrThrow(), members.map { Accounting.money(draft[it].orEmpty().ifBlank { "0" }) }) }
+    val canSave = summary.getOrNull()?.fullyAllocated == true
+    val back = { keyboard?.hide(); if (enteringAmounts) enteringAmounts = false else onClose() }
+    BackHandler(onBack = back)
+    Scaffold(containerColor = MaterialTheme.colorScheme.background,
+        topBar = { AllocationHeader(if (enteringAmounts) "Enter paid amounts" else "Who paid?", back, onClose,
+            onSave = if (enteringAmounts) ({ if (canSave) onApply(payer, true, draft) }) else null,
+            saveEnabled = canSave, saveDescription = "Save payer amounts") },
+        bottomBar = { if (enteringAmounts) AllocationFooter {
+            total.getOrNull()?.let { Text("Expense total: ${money(it)}", style = MaterialTheme.typography.bodyMedium) }
+            summary.getOrNull()?.let {
+                Text("Total paid: ${money(it.entered)}", fontWeight = FontWeight.SemiBold)
+                Text(if (it.remaining < 0) "Overpaid: ${money(it.overpaid)}" else "Remaining: ${money(it.remaining)}",
+                    color = if (it.remaining < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
+            EntryProblem(summary.exceptionOrNull()?.message)
+        } }
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (enteringAmounts) {
+                Text("Enter how much each person paid. The total must match the expense.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                members.forEach { id ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Avatar(personName(id), size = 40)
+                        OutlinedTextField(draft[id].orEmpty(), { draft = draft + (id to it) },
+                            label = { Text("${personName(id)} paid · ₹") }, singleLine = true,
+                            modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = if (id == members.lastOrNull()) ImeAction.Done else ImeAction.Next),
+                            keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }))
+                    }
+                    val remaining = runCatching {
+                        PayerAllocation.summary(total.getOrThrow(), members.filter { it != id }.map { Accounting.money(draft[it].orEmpty().ifBlank { "0" }) }).remaining.also { require(it >= 0) }
+                    }.getOrNull()
+                    TextButton(onClick = { remaining?.let { draft = draft + (id to entryAmount(it)) } }, enabled = remaining != null,
+                        modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp).semantics { contentDescription = "Use remaining for ${personName(id)}" }) { Text("Use remaining") }
+                }
+            } else {
+                members.forEach { id ->
+                    ListItem(headlineContent = { Text(personName(id)) }, leadingContent = { Avatar(personName(id), size = 40) },
+                        trailingContent = { RadioButton(!multiple && payer == id, onClick = null) },
+                        modifier = Modifier.clickable { onApply(id, false, contributions) }.heightIn(min = 64.dp))
+                }
+                HorizontalDivider()
+                ListItem(headlineContent = { Text("Multiple people") }, supportingContent = { Text("Enter how much each person paid") },
+                    leadingContent = { Glyph("groups") }, trailingContent = { Glyph("chevron") },
+                    modifier = Modifier.clickable { enteringAmounts = true }.heightIn(min = 64.dp).semantics { contentDescription = "Multiple people paid" })
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable private fun ExpenseSplitScreen(
+    amount: String, members: List<String>, personName: (String) -> String,
+    mode: String, participants: List<String>, values: Map<String, String>,
+    onApply: (String, List<String>, Map<String, String>) -> Unit, onClose: () -> Unit
+) {
+    var draftMode by rememberSaveable { mutableStateOf(mode) }
+    var selected by rememberSaveable(stateSaver = ExpenseIdsSaver) { mutableStateOf(participants.filter { it in members }) }
+    // Switching tabs keeps independent amounts instead of erasing the previous method.
+    var methodInputs by rememberSaveable(stateSaver = ExpenseTextMapSaver) { mutableStateOf(mapOf(mode to Json.encodeToString(values))) }
+    val inputs = methodInputs[draftMode]?.let { Json.decodeFromString<Map<String, String>>(it) }.orEmpty()
+    val total = runCatching { Accounting.money(amount).also { require(it > 0) { "Enter an expense amount greater than zero first." } } }
+    val allocation = runCatching { expenseAllocations(total.getOrThrow(), selected.toSet(), draftMode, inputs) }
+    val canSave = allocation.isSuccess
+    val keyboard = LocalSoftwareKeyboardController.current
+    val labels = listOf("Equally", "Unequally", "By percentages", "By shares", "By adjustment")
+    BackHandler(onBack = onClose)
+    Scaffold(containerColor = MaterialTheme.colorScheme.background,
+        topBar = { AllocationHeader("Adjust split", onClose, onClose,
+            onSave = { if (canSave) onApply(draftMode, selected, inputs) }, saveEnabled = canSave, saveDescription = "Save split") },
+        bottomBar = { AllocationFooter {
+            if (draftMode == "Equal") Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Split between ${selected.size} ${if (selected.size == 1) "person" else "people"}", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                Text("All")
+                Checkbox(selected.size == members.size, { checked -> selected = if (checked) members else emptyList() }, Modifier.semantics { contentDescription = "Include everyone" })
+            } else if (draftMode in listOf("Exact amounts", "Percentages")) {
+                val entered = runCatching { selected.map { Accounting.money(inputs[it].orEmpty().ifBlank { "0" }) }.fold(0L, Math::addExact) }.getOrNull()
+                val target = if (draftMode == "Percentages") 10000L else total.getOrNull()
+                if (entered != null && target != null) {
+                    val remaining = target - entered
+                    fun display(value: Long) = if (draftMode == "Percentages") "${entryAmount(value)}%" else money(value)
+                    Text("Allocated: ${display(entered)} of ${display(target)}", fontWeight = FontWeight.SemiBold)
+                    Text(if (remaining < 0) "Overallocated: ${display(-remaining)}" else "Remaining: ${display(remaining)}",
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = if (remaining < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                }
+            } else Text("Split between ${selected.size} ${if (selected.size == 1) "person" else "people"}", fontWeight = FontWeight.SemiBold)
+            total.getOrNull()?.let { Text("Expense total: ${money(it)}", style = MaterialTheme.typography.bodyMedium) }
+            EntryProblem(allocation.exceptionOrNull()?.message)
+        } }
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            ScrollableTabRow(selectedTabIndex = expenseModes.indexOf(draftMode), edgePadding = 8.dp) {
+                expenseModes.forEachIndexed { index, value -> Tab(selected = draftMode == value, onClick = { draftMode = value },
+                    modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Split method: $value" }, text = { Text(labels[index]) }) }
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(when (draftMode) {
+                    "Equal" -> "Choose who shares this expense equally."
+                    "Exact amounts" -> "Enter the exact amount each person owes."
+                    "Percentages" -> "Enter percentages that add up to 100%."
+                    "Shares" -> "Use whole-number shares to divide the expense."
+                    else -> "Add an extra or reduced amount. The remainder is shared equally."
+                }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                members.forEach { id ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { selected = if (id in selected) selected - id else (selected + id).distinct() }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(id in selected, { checked -> selected = if (checked) (selected + id).distinct() else selected - id }, Modifier.semantics { contentDescription = "Include ${personName(id)}" })
+                        Text(personName(id), Modifier.weight(1f))
+                        allocation.getOrNull()?.first?.get(id)?.let { Text(money(it), fontWeight = FontWeight.SemiBold) }
+                    }
+                    if (id in selected && draftMode != "Equal") OutlinedTextField(inputs[id].orEmpty(), { value -> methodInputs = methodInputs + (draftMode to Json.encodeToString(inputs + (id to value))) },
+                        label = { Text(when (draftMode) { "Percentages" -> "Percentage · %"; "Shares" -> "Shares · default 1"; "Adjustments" -> "Adjustment · ₹ (use - to reduce)"; else -> "Exact amount · ₹" }) },
+                        singleLine = true, modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Split value for ${personName(id)}" },
+                        keyboardOptions = KeyboardOptions(keyboardType = if (draftMode == "Shares") KeyboardType.Number else KeyboardType.Decimal, imeAction = if (id == members.lastOrNull { it in selected }) ImeAction.Done else ImeAction.Next),
+                        keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }))
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun AllocationHeader(title: String, onBack: () -> Unit, onCancel: () -> Unit, onSave: (() -> Unit)?, saveEnabled: Boolean, saveDescription: String) {
+    Surface { Row(Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).semantics { contentDescription = "Back" }) { Glyph("back") }
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        if (onSave != null) TextButton(onSave, enabled = saveEnabled, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = saveDescription }) { Text("Save") }
+        else TextButton(onCancel, Modifier.heightIn(min = 48.dp)) { Text("Cancel") }
+    } }
+}
+
+@Composable private fun AllocationFooter(content: @Composable ColumnScope.() -> Unit) {
+    Surface(tonalElevation = 2.dp) { Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp), content = content) }
 }
 
 @Composable private fun entryFieldColors() = TextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.background, unfocusedContainerColor = MaterialTheme.colorScheme.background, errorContainerColor = MaterialTheme.colorScheme.background)

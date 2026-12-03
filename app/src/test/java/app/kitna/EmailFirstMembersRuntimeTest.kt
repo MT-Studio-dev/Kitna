@@ -42,7 +42,11 @@ class EmailFirstMembersRuntimeTest {
         compose.onNodeWithText("Select member").assertIsNotEnabled()
         compose.onAllNodesWithText("Add without email").onLast().performClick()
         compose.onNodeWithText("Select member").assertIsEnabled().performClick()
-        compose.onNodeWithText("Add (1)").performClick()
+        assertEquals(1, vm.book.value!!.people.size)
+        compose.onNodeWithText("Review (1)").performClick()
+        compose.onNodeWithText("Without email").assertIsDisplayed()
+        assertEquals(listOf("self"), vm.book.value!!.groups.single().members)
+        compose.onNodeWithText("Add members").performClick()
         compose.waitUntil(10_000) { vm.book.value!!.groups.single().members.size == 2 }
         assertEquals("", vm.book.value!!.people.first { it.name == "Sam" }.email)
         assertNull(vm.cloud.state.value.session)
@@ -58,7 +62,10 @@ class EmailFirstMembersRuntimeTest {
         assertEquals(1, vm.book.value!!.people.size)
         compose.onNodeWithText("Email address").performTextReplacement("SAM@Example.com")
         compose.onNodeWithText("Select member").performClick()
-        compose.onNodeWithText("Add (1)").performClick()
+        assertEquals(1, vm.book.value!!.people.size)
+        compose.onNodeWithText("Review (1)").performClick()
+        compose.onNodeWithText("sam@example.com").assertIsDisplayed()
+        compose.onNodeWithText("Add members").performClick()
         compose.waitUntil(10_000) { vm.book.value!!.groups.single().members.size == 2 }
         assertEquals("sam@example.com", vm.book.value!!.people.first { it.name == "Sam" }.email)
     }
@@ -69,11 +76,13 @@ class EmailFirstMembersRuntimeTest {
         compose.onNodeWithText("Add Sam").assertIsDisplayed()
         compose.onNodeWithText("Save email & select").assertIsNotEnabled()
         compose.onNodeWithText("Cancel").performClick()
-        compose.onNodeWithText("Add (1)").assertDoesNotExist()
+        compose.onNodeWithText("Review (1)").assertDoesNotExist()
         compose.onNodeWithText("Sam").performScrollTo().performClick()
         compose.onNodeWithText("Email address").performTextInput("sam@example.com")
         compose.onNodeWithText("Save email & select").performClick()
-        compose.onNodeWithText("Add (1)").performClick()
+        assertEquals("", vm.book.value!!.people.first { it.id == "sam" }.email)
+        compose.onNodeWithText("Review (1)").performClick()
+        compose.onNodeWithText("Add members").performClick()
         compose.waitUntil(10_000) { "sam" in vm.book.value!!.groups.single().members }
         assertEquals("sam@example.com", vm.book.value!!.people.first { it.id == "sam" }.email)
     }
@@ -89,5 +98,35 @@ class EmailFirstMembersRuntimeTest {
         compose.onNodeWithText("Save").performClick()
         compose.waitUntil(10_000) { vm.book.value!!.groups.isNotEmpty() }
         assertEquals(setOf("self", "sam"), vm.book.value!!.groups.single().members.toSet())
+    }
+
+    @Test fun reviewBackKeepsSelectionWithoutSavingContactOrMembership() {
+        seed(Book(people = listOf(Person("self", "You"), Person("sam", "Sam")), groups = listOf(group))); members()
+        compose.onNodeWithText("Sam").performScrollTo().performClick()
+        compose.onNodeWithText("Email address").performTextInput("sam@example.com")
+        compose.onNodeWithText("Save email & select").performClick()
+        compose.onNodeWithText("Review (1)").performClick()
+        compose.onNodeWithText("sam@example.com").assertIsDisplayed()
+        assertEquals("", vm.book.value!!.people.first { it.id == "sam" }.email)
+        assertEquals(listOf("self"), vm.book.value!!.groups.single().members)
+        compose.onNodeWithText("Edit selection").performClick()
+        compose.onNodeWithText("Review (1)").assertIsEnabled()
+        compose.onNodeWithText("Sam").performScrollTo().performClick()
+        compose.onNodeWithText("Review (0)").assertIsNotEnabled()
+        assertEquals("", vm.book.value!!.people.first { it.id == "sam" }.email)
+        assertEquals(listOf("self"), vm.book.value!!.groups.single().members)
+    }
+
+    @Test fun groupLinkReviewDisclosesSharingAndCancelDoesNotShareOrOpenSignIn() {
+        seed(); members()
+        compose.onNodeWithText("Share invite link").performClick()
+        compose.onNodeWithText("Review invitation").assertIsDisplayed()
+        compose.onNodeWithText("Preparing this link shares the group, including its existing expenses, receipts and members. People who accept can see the group's shared records.").assertIsDisplayed()
+        assertTrue(vm.book.value!!.sharedGroups.isEmpty())
+        assertTrue(vm.book.value!!.pendingChanges.isEmpty())
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Add members").assertIsDisplayed()
+        assertTrue(vm.book.value!!.sharedGroups.isEmpty())
+        assertNull(org.robolectric.Shadows.shadowOf(compose.activity).nextStartedActivity)
     }
 }

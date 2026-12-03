@@ -45,6 +45,7 @@ internal val Categories = listOf("General", "Food", "Groceries", "Travel", "Rent
             "add" -> { line(5f,12f,19f,12f); line(12f,5f,12f,19f) }
             "close" -> { line(6f,6f,18f,18f); line(18f,6f,6f,18f) }
             "back" -> { line(5f,12f,20f,12f); line(5f,12f,11f,6f); line(5f,12f,11f,18f) }
+            "more" -> listOf(5f, 12f, 19f).forEach { y -> drawCircle(color, 1.6f * scale, Offset(12f * scale, y * scale)) }
             "search" -> { circle(10f,10f,6f); line(15f,15f,21f,21f) }
             "friends", "account" -> { circle(12f,7f,3.5f); drawArc(color, 185f, 170f, false, Offset(4f*scale,12f*scale), androidx.compose.ui.geometry.Size(16f*scale,13f*scale), style=Stroke(1.8f*scale)) }
             "groups" -> { circle(9f,7f,3f); circle(18f,8f,2.3f); line(3f,20f,3f,17f); line(3f,17f,6f,13f); line(6f,13f,12f,13f); line(12f,13f,15f,17f); line(15f,17f,15f,20f); line(18f,14f,21f,17f); line(21f,17f,21f,20f) }

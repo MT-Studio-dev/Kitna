@@ -46,7 +46,7 @@ class MainActivityRuntimeTest {
         compose.waitForIdle()
     }
     private fun waitForEditorToClose() {
-        try { compose.waitUntil(10_000) { compose.onAllNodesWithText("Save").fetchSemanticsNodes().isEmpty() && compose.onAllNodesWithText("Saving…").fetchSemanticsNodes().isEmpty() && compose.onAllNodesWithText("Friend's name").fetchSemanticsNodes().isEmpty() } }
+        try { compose.waitUntil(10_000) { compose.onAllNodesWithText("Save").fetchSemanticsNodes().isEmpty() && compose.onAllNodesWithText("Saving…").fetchSemanticsNodes().isEmpty() && compose.onAllNodesWithContentDescription("Save repayment").fetchSemanticsNodes().isEmpty() && compose.onAllNodesWithText("Friend's name").fetchSemanticsNodes().isEmpty() } }
         catch (failure: ComposeTimeoutException) { dumpState("waiting for editor to close"); throw failure }
     }
     private fun addFriend(name: String) {
@@ -81,8 +81,8 @@ class MainActivityRuntimeTest {
         compose.onNodeWithText("Alex").performClick()
         waitForText("Alex paid You")
         compose.onNodeWithText("Alex paid You").performClick()
-        compose.onNodeWithContentDescription("More repayment options").performClick()
-        compose.onNodeWithText("Delete repayment").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Payment actions").performClick()
+        compose.onNodeWithText("Delete payment").performClick()
         compose.onNodeWithText("Delete").performClick()
         waitForText("Undo")
         compose.waitUntil(10_000) { vm.book.value?.settlements?.singleOrNull()?.deleted == true }
@@ -134,15 +134,16 @@ class MainActivityRuntimeTest {
         compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithText("Settle up").performClick()
         compose.onNodeWithText("Amount · ₹").performScrollTo().performTextReplacement("50.00")
-        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithContentDescription("Save repayment").performClick()
         waitForEditorToClose()
         compose.onNodeWithText("Dinner updated").performClick()
         waitForText("Expense details")
-        compose.onNodeWithText("Write a comment").performScrollTo().performTextInput("Payment checked with Alex")
-        compose.onNodeWithText("Add comment").performScrollTo().performClick()
+        compose.onNodeWithText("Write a comment").assertIsDisplayed().performTextInput("Payment checked with Alex")
+        compose.onNodeWithText("Add comment").assertIsDisplayed().performClick()
         val vm = ViewModelProvider(compose.activity)[KitnaViewModel::class.java]
         compose.waitUntil(10_000) { vm.book.value?.comments?.any { it.text == "Payment checked with Alex" } == true }
-        compose.onNodeWithText("Delete expense").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Expense actions").performClick()
+        compose.onNodeWithText("Delete expense").performClick()
         compose.onNodeWithText("Delete").performClick()
         waitForText("Restore expense")
         waitForText("Undo")
@@ -200,14 +201,13 @@ class MainActivityRuntimeTest {
         compose.onNodeWithContentDescription("Multiple people paid").performClick()
         compose.onNodeWithText("You paid · ₹").performScrollTo().performTextInput("100.00")
         compose.onNodeWithText("Alex paid · ₹").performScrollTo().performTextInput("50.00")
-        compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithContentDescription("Save payer amounts").performClick()
         compose.onNodeWithContentDescription("Choose split method").performClick()
-        compose.onNodeWithText("Equal").performScrollTo().performClick()
-        compose.onNodeWithText("Percentages").performClick()
+        compose.onNodeWithContentDescription("Split method: Percentages").performScrollTo().performClick()
         for ((index, percentage) in listOf("50", "30", "20").withIndex()) {
             compose.onAllNodesWithText("Percentage · %")[index].performScrollTo().performTextInput(percentage)
         }
-        compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithContentDescription("Save split").performClick()
         compose.onNodeWithText("Save").performClick()
         waitForEditorToClose()
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Shared dinner"))
@@ -237,7 +237,7 @@ class MainActivityRuntimeTest {
         compose.onNodeWithText("Alex").performClick()
         compose.onNodeWithText("Settle up").performClick()
         compose.onNodeWithText("Amount · ₹").performScrollTo().performTextInput("10.00")
-        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithContentDescription("Save repayment").performClick()
         waitForEditorToClose()
         val store = LocalStore(compose.activity)
         try {

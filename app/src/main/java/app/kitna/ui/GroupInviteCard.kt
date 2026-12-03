@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import app.kitna.data.InvitationLinks
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -20,6 +21,10 @@ import app.kitna.core.*
 import kotlinx.coroutines.launch
 
 @Composable internal fun GroupInviteCard(book: Book, group: Group, vm: KitnaViewModel, onManage: () -> Unit) {
+    GroupInviteCard(book, group, vm, onManage, compact = false)
+}
+
+@Composable internal fun GroupInviteCard(book: Book, group: Group, vm: KitnaViewModel, onManage: () -> Unit, compact: Boolean) {
     val cloud by vm.cloud.state.collectAsStateWithLifecycle()
     val link = book.sharedGroups.find { it.groupId == group.id }
     val directFriend = book.people.firstOrNull { it.id != "self" && it.id in group.members }.takeIf { group.kind == "Direct" }
@@ -31,12 +36,14 @@ import kotlinx.coroutines.launch
     var notice by rememberSaveable(group.id) { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     var options by rememberSaveable { mutableStateOf(false) }
+    var reviewLocalShare by rememberSaveable(group.id) { mutableStateOf(false) }
     var emailOpen by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
-    fun invitation(action: String) {
+    fun invitation(action: String, publishingReviewed: Boolean = false) {
         if (group.kind == "Direct") return
         if (loading || cloud.busy) return
+        if (link == null && !publishingReviewed) { reviewLocalShare = true; options = false; return }
         loading = true; error = null
         scope.launch {
             try {
@@ -50,7 +57,27 @@ import kotlinx.coroutines.launch
             finally { loading = false }
         }
     }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    if (reviewLocalShare) LocalGroupSharingReview(group, busy = loading || cloud.busy,
+        onDismiss = { reviewLocalShare = false }, onConfirm = {
+            reviewLocalShare = false
+            if (cloud.session == null) onManage() else invitation("share", publishingReviewed = true)
+        })
+    if (compact && directFriend == null) {
+        val available = !group.archived && !group.deleted && link?.revoked != true && (link == null || owner)
+        ListItem(headlineContent = { Text("Invite via link") }, supportingContent = { Text(when {
+            group.archived -> "Restore this group before inviting people"
+            link?.revoked == true -> "Your access has ended"
+            link != null && !owner -> "The group owner can share invitations"
+            loading -> "Preparing invitation…"
+            cloud.session == null -> "Sign in to prepare a group invitation"
+            else -> "Share or copy a link or group code"
+        }) }, leadingContent = { Glyph("share") }, trailingContent = { Glyph("chevron") },
+            modifier = Modifier.clickable(enabled = available && !loading && !cloud.busy) {
+                if (cloud.session == null) onManage() else if (link == null) invitation("share") else options = true
+            }.heightIn(min = 64.dp))
+        notice?.let { Text(it, Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
+        error?.let { Text(it, Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+    } else Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         when {
             group.archived -> Text("Restore this group before inviting friends.", style = MaterialTheme.typography.bodyMedium)
             link?.revoked == true -> Text("Your access has ended. Ask the owner for a new invitation.", style = MaterialTheme.typography.bodyMedium)
@@ -106,4 +133,16 @@ import kotlinx.coroutines.launch
             finally { loading = false }
         } }
     }, enabled = !loading && !cloud.busy && name.isNotBlank() && email.isNotBlank()) { Text(if (loading) "Inviting…" else "Invite") } }, dismissButton = { TextButton({ emailOpen = false }, enabled = !loading) { Text("Cancel") } })
+}
+
+/** Publishing a local ledger is a separate decision from opening its invitation control. */
+@Composable internal fun LocalGroupSharingReview(group: Group, busy: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(onDismissRequest = { if (!busy) onDismiss() }, title = { Text("Share ${group.name}?") },
+        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("This uploads the group's expenses, repayments, comments, receipt photos and members to Kitna. People who join can see the group's shared records.")
+            Text("Members with saved emails can receive an invitation in Kitna. They must sign in and accept. No email or message is sent automatically.")
+            Text("After the invitation is prepared, you choose who receives the link from Android's share sheet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } },
+        confirmButton = { TextButton(onConfirm, enabled = !busy && !group.archived && !group.deleted, modifier = Modifier.heightIn(min = 48.dp)) { Text("Share group & prepare link") } },
+        dismissButton = { TextButton(onDismiss, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Keep local") } })
 }

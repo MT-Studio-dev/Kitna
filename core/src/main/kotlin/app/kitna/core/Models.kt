@@ -27,7 +27,7 @@ fun newId(): String = UUID.randomUUID().toString()
     val id: String = newId(), val groupId: String, val from: String, val to: String,
     val amount: Long, val method: String = "Cash", val date: String = LocalDate.now().toString(), val deleted: Boolean = false, val reference: String = ""
 )
-@Serializable data class Activity(val id: String = newId(), val groupId: String, val message: String, val time: Long = System.currentTimeMillis())
+@Serializable data class Activity(val id: String = newId(), val groupId: String, val message: String, val time: Long = System.currentTimeMillis(), val expenseId: String? = null, val settlementId: String? = null)
 @Serializable data class Comment(val id: String = newId(), val expenseId: String, val text: String, val time: Long = System.currentTimeMillis(), val authorId: String = "self")
 @Serializable data class ExpenseRevision(val id: String = newId(), val expense: Expense, val reason: String, val time: Long = System.currentTimeMillis())
 @Serializable data class Book(

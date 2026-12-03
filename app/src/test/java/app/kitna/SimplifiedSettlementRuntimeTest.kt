@@ -61,7 +61,7 @@ class SimplifiedSettlementRuntimeTest {
         compose.onNodeWithText("Amount · ₹").assertTextContains("60.00")
         compose.onNodeWithText("Payment method").assertDoesNotExist()
         compose.onNodeWithText("Reference or note (optional)").assertDoesNotExist()
-        compose.onNodeWithText("Save").performTouchInput { doubleClick() }
+        compose.onNodeWithContentDescription("Save repayment").performTouchInput { doubleClick() }
         compose.waitUntil(10_000) { vm.book.value!!.settlements.size == 1 }
         compose.runOnIdle { assertEquals(1, closes) }
         val saved = vm.book.value!!.settlements.single()
@@ -74,11 +74,11 @@ class SimplifiedSettlementRuntimeTest {
         val vm = model(book)
         var closes = 0
         compose.setContent { MangaTheme(false) { SettlementEditor(book, null, "friend:alex", "self", "alex", vm) { closes++ } } }
-        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithContentDescription("Save repayment").performClick()
         compose.onNodeWithText("Amount · ₹").assertIsFocused()
         assertTrue(vm.book.value!!.groups.isEmpty())
         compose.onNodeWithText("Amount · ₹").performTextInput("25.01")
-        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithContentDescription("Save repayment").performClick()
         compose.waitUntil(10_000) { closes == 1 }
         val saved = vm.book.value!!
         assertEquals("Direct", saved.groups.single().kind)
@@ -104,7 +104,7 @@ class SimplifiedSettlementRuntimeTest {
         compose.onNodeWithText("UPI").assertIsSelected()
         compose.onNodeWithText("Reference or note (optional)").assertTextContains("Dinner refund")
         compose.onNodeWithText("Done").performClick()
-        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithContentDescription("Save repayment").performClick()
         compose.waitUntil(10_000) { closed }
         val saved = vm.book.value!!.settlements.single()
         assertEquals("sam", saved.to); assertEquals("UPI", saved.method); assertEquals("Dinner refund", saved.reference)
@@ -121,7 +121,7 @@ class SimplifiedSettlementRuntimeTest {
         compose.onNodeWithText("Amount · ₹").performTextReplacement("12.00")
         val newer = original.copy(amount = 1500)
         runBlocking { vm.store.replace(initial.copy(settlements = listOf(newer))) }
-        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithContentDescription("Save repayment").performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("This repayment changed on another phone. Reopen the latest repayment before saving.").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Amount · ₹").assertTextContains("12.00")
         assertEquals(newer, vm.book.value!!.settlements.single())
@@ -186,7 +186,7 @@ class SimplifiedSettlementRuntimeTest {
         compose.onNodeWithText("Amount · ₹").assertTextContains("250.00")
         compose.onNodeWithText("Applied to Trip").assertExists()
         screenshot("v07-friend-net-payment")
-        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithContentDescription("Save repayment").performClick()
         compose.waitUntil(10_000) { closed }
         assertEquals(25000L, vm.book.value!!.settlements.single().amount)
         assertEquals("self", vm.book.value!!.settlements.single().from)
@@ -205,7 +205,7 @@ class SimplifiedSettlementRuntimeTest {
         restoration.emulateSavedInstanceStateRestore()
         compose.onNodeWithText("Amount · ₹").assertTextContains("100.00")
         screenshot("v07-friend-payment-allocation")
-        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithContentDescription("Save repayment").performClick()
         compose.waitUntil(10_000) { closed }
         val saved = vm.book.value!!
         assertEquals(2, saved.settlements.size)
@@ -238,12 +238,12 @@ class SimplifiedSettlementRuntimeTest {
         compose.onNodeWithText("Done").performClick()
         runBlocking { vm.store.replace(BookActions.saveSettlement(sample, Settlement("another", group.id, "alex", "self", 1000))) }
         compose.onNodeWithText("Balances changed while you were editing.").assertExists()
-        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithContentDescription("Save repayment").performClick()
         assertEquals(1, vm.book.value!!.settlements.size)
         compose.onNodeWithText("Amount · ₹").assertTextContains("12.34")
         compose.onNodeWithText("Refresh allocation").performScrollTo().performClick()
         compose.onNodeWithText("Amount · ₹").assertTextContains("12.34")
-        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithContentDescription("Save repayment").performClick()
         compose.waitUntil(10_000) { vm.book.value!!.settlements.size == 2 }
         assertEquals("Keep this note", vm.book.value!!.settlements.single { it.id != "another" }.reference)
     }
@@ -254,7 +254,7 @@ class SimplifiedSettlementRuntimeTest {
         val prepared = SharedBooks.prepareShare(book, group.id, "22222222-2222-4222-8222-222222222222")
         val vm = model(prepared)
         compose.setContent { MangaTheme(false) { SettlementEditor(prepared, null, "friend:alex", null, null, vm) {} } }
-        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithContentDescription("Save repayment").performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Sign in with this group's account to edit shared records.").fetchSemanticsNodes().isNotEmpty() }
         assertTrue(vm.book.value!!.settlements.isEmpty())
         assertEquals(prepared.pendingChanges, vm.book.value!!.pendingChanges)
@@ -268,7 +268,7 @@ class SimplifiedSettlementRuntimeTest {
         compose.onNodeWithText("Amount · ₹").assertIsDisplayed()
         screenshot("v07-settle-light")
         compose.runOnIdle { dark.value = true }
-        compose.onNodeWithText("Save").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Save repayment").assertIsDisplayed()
         screenshot("v07-settle-dark")
     }
 }
