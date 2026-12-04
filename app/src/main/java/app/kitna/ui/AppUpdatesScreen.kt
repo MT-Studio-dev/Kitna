@@ -34,13 +34,13 @@ import app.kitna.data.UpdatePhase
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { updates.returnedFromPermission(openInstaller) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, updates, installer) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) updates.returnedFromPermission(openInstaller) }
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) updates.resumePendingInstall(openInstaller) }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(updates, updates.state.phase) {
         if (updates.state.phase == UpdatePhase.READY && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-            updates.returnedFromPermission(openInstaller)
+            updates.resumePendingInstall(openInstaller)
         }
     }
     return { updates.install(openInstaller) { intent: Intent -> permission.launch(intent) } }
@@ -61,7 +61,7 @@ import app.kitna.data.UpdatePhase
     val state = updates.state
     val release = state.release
     val install = updateInstaller(updates)
-    LaunchedEffect(updates) { if (updates.state.phase in setOf(UpdatePhase.IDLE, UpdatePhase.CURRENT, UpdatePhase.ERROR)) updates.check() }
+    LaunchedEffect(updates) { updates.check() }
     BackHandler(onBack = onBack)
     Scaffold(topBar = { TopAppBar(title = { Text("App updates") }, navigationIcon = { ActionIcon("back", "Back", onBack) }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -104,7 +104,7 @@ import app.kitna.data.UpdatePhase
                 Text("What's new", style = MaterialTheme.typography.titleLarge)
                 Text(release.notes, style = MaterialTheme.typography.bodyMedium)
             }
-            Text("Kitna checks for new releases when you open the app, at most once a day. Downloads come from MT Studio's Kitna releases. Android may ask you to allow updates from Kitna, then confirm installation.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Kitna checks GitHub for the newest version in your selected channel before downloading or installing an update. Android will ask you to confirm installation.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

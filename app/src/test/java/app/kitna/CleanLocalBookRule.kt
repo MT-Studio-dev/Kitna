@@ -17,6 +17,7 @@ class CleanLocalBookRule : ExternalResource() {
         context.getSharedPreferences("permission_requests", Context.MODE_PRIVATE).edit().clear().putBoolean("intro_complete", true).putBoolean("shared_reminder_shown", true).commit()
         AppUpdateSources.metadataFactory = { AppUpdateMetadataSource { "[$cachedUpdateRelease]" } }
         context.getSharedPreferences("app_updates", Context.MODE_PRIVATE).edit().clear()
+            .putInt("checked_version_code", BuildConfig.VERSION_CODE)
             .putLong("last_successful_check", System.currentTimeMillis()).putString("last_release", cachedUpdateRelease).commit()
     }
     override fun after() {

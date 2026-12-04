@@ -84,7 +84,12 @@ internal enum class UpdatePhase { IDLE, CHECKING, CURRENT, AVAILABLE, DOWNLOADIN
 internal data class AppUpdateState(val phase: UpdatePhase = UpdatePhase.IDLE, val release: AppRelease? = null, val progress: Float = 0f, val message: String? = null)
 
 /** Direct APK releases are fetched only from the project's repository and never installed silently. */
-internal class AppUpdates(context: Context, private val scope: CoroutineScope, private val metadataSource: AppUpdateMetadataSource = AppUpdateSources.metadataFactory()) {
+internal class AppUpdates(
+    context: Context,
+    private val scope: CoroutineScope,
+    private val metadataSource: AppUpdateMetadataSource = AppUpdateSources.metadataFactory(),
+    private val downloadApk: suspend (AppRelease, File, suspend (Float) -> Unit) -> Unit = UpdateHttp::downloadTo
+) {
     private val app = context.applicationContext
     private val preferences = app.getSharedPreferences("app_updates", Context.MODE_PRIVATE)
     private val directory = File(app.filesDir, "updates")
@@ -96,43 +101,43 @@ internal class AppUpdates(context: Context, private val scope: CoroutineScope, p
     var includePreviews by mutableStateOf(preferences.getBoolean("include_previews", ReleaseVersion.parse(BuildConfig.VERSION_NAME).major == 0))
         private set
     private var readyHash: String? = null
+    private val installedVersion = ReleaseVersion.parse(BuildConfig.VERSION_NAME)
     private var waitingForPermission = preferences.getBoolean("waiting_for_permission", false)
     private var operation: Job? = null
+    private var checkRequestedDuringRestore = false
     private val busy get() = operation?.isCompleted == false
 
     fun initialize() {
         if (busy) return
+        checkRequestedDuringRestore = false
         operation = scope.launch {
             val restored = withContext(Dispatchers.IO) {
                 directory.listFiles()?.filter { it.isFile && it.name.startsWith("kitna-update-") && (it.name.endsWith(".part") || it.name.endsWith(".apk")) }?.forEach { it.delete() }
                 runCatching {
                     val raw = preferences.getString("ready_release", null) ?: return@runCatching null
                     val release = AppRelease.parse(raw, allowPreview = includePreviews)
-                    if (release.version <= ReleaseVersion.parse(BuildConfig.VERSION_NAME)) { clearReady(); return@runCatching null }
+                    if (release.version <= installedVersion) { clearReady(); return@runCatching null }
                     val hash = preferences.getString("ready_hash", null) ?: error("Missing checksum.")
                     verify(apk, release, hash)
                     readyHash = hash
-                    releaseSource = raw
                     release
                 }.getOrElse { clearReady(); null }
             }
-            if (restored != null) {
-                state = AppUpdateState(UpdatePhase.READY, restored)
-            } else {
-                val last = preferences.getLong("last_successful_check", 0)
-                val cached = runCatching { preferences.getString("last_release", null)?.let { AppRelease.parse(it, allowPreview = includePreviews) } }.getOrNull()
-                if (cached == null || System.currentTimeMillis() - last > 24 * 60 * 60 * 1000L || last > System.currentTimeMillis()) performCheck(automatic = true)
-                else {
-                    releaseSource = preferences.getString("last_release", null)
-                    state = AppUpdateState(if (cached.version > ReleaseVersion.parse(BuildConfig.VERSION_NAME)) UpdatePhase.AVAILABLE else UpdatePhase.CURRENT, cached)
-                    if (state.phase == UpdatePhase.AVAILABLE && preferences.getString("dismissed_tag", "") != cached.tag) prompt = true
-                }
-            }
+            if (restored != null) state = AppUpdateState(UpdatePhase.READY, restored)
+            val age = System.currentTimeMillis() - preferences.getLong("last_successful_check", 0)
+            val cached = runCatching { preferences.getString("last_release", null)?.let { AppRelease.parse(it, allowPreview = includePreviews) } }.getOrNull()
+            if (restored == null && !checkRequestedDuringRestore && cached != null && cached.version <= installedVersion &&
+                preferences.getInt("checked_version_code", -1) == BuildConfig.VERSION_CODE && age in 0L until 24 * 60 * 60 * 1000L) {
+                state = AppUpdateState(UpdatePhase.CURRENT, cached)
+            } else performCheck(automatic = true)
         }
     }
 
     fun check() {
-        if (busy) return
+        if (busy) {
+            if (state.phase == UpdatePhase.IDLE) checkRequestedDuringRestore = true
+            return
+        }
         operation = scope.launch { performCheck(automatic = false) }
     }
     fun choosePreviewChannel(value: Boolean) {
@@ -140,25 +145,33 @@ internal class AppUpdates(context: Context, private val scope: CoroutineScope, p
         includePreviews = value
         preferences.edit().putBoolean("include_previews", value).remove("last_release").remove("last_successful_check").remove("dismissed_tag").apply()
         clearReady()
-        readyHash = null
         state = AppUpdateState()
         check()
     }
-    private var releaseSource: String? = null
-    private suspend fun performCheck(automatic: Boolean) {
+    private suspend fun performCheck(automatic: Boolean = false): Pair<String, AppRelease>? {
         val old = state
         state = old.copy(phase = UpdatePhase.CHECKING, message = null)
         try {
-            val (source, release) = AppRelease.select(metadataSource.releases(), includePreviews)
-            releaseSource = source
-            preferences.edit().putLong("last_successful_check", System.currentTimeMillis()).putString("last_release", source).apply()
-            if (release.version > ReleaseVersion.parse(BuildConfig.VERSION_NAME)) {
-                state = AppUpdateState(if (old.phase == UpdatePhase.READY && old.release?.tag == release.tag && apk.isFile) UpdatePhase.READY else UpdatePhase.AVAILABLE, release)
-                if (automatic && preferences.getString("dismissed_tag", "") != release.tag) prompt = true
-            } else state = AppUpdateState(UpdatePhase.CURRENT, release)
+            val latest = AppRelease.select(metadataSource.releases(), includePreviews)
+            val (source, release) = latest
+            preferences.edit().putLong("last_successful_check", System.currentTimeMillis())
+                .putInt("checked_version_code", BuildConfig.VERSION_CODE).putString("last_release", source).apply()
+            val keepDownload = release.version > installedVersion && readyHash != null && old.release?.tag == release.tag &&
+                old.release.size == release.size && (release.sha256 == null || release.sha256 == readyHash) && apk.isFile
+            if (readyHash != null && !keepDownload) clearReady()
+            val phase = when {
+                release.version <= installedVersion -> UpdatePhase.CURRENT
+                keepDownload -> UpdatePhase.READY
+                else -> UpdatePhase.AVAILABLE
+            }
+            state = AppUpdateState(phase, release)
+            prompt = automatic && phase == UpdatePhase.AVAILABLE && preferences.getString("dismissed_tag", "") != release.tag
+            return latest
         } catch (failure: Exception) {
             if (failure is CancellationException) throw failure
             state = old.copy(phase = if (old.phase == UpdatePhase.READY) UpdatePhase.READY else UpdatePhase.ERROR, message = "Could not check for updates. ${failure.message ?: "Check your connection and try again."}")
+            prompt = false
+            return null
         }
     }
     fun dismissPrompt() {
@@ -167,10 +180,11 @@ internal class AppUpdates(context: Context, private val scope: CoroutineScope, p
     }
 
     fun download() {
-        if (busy) return
-        val release = state.release ?: return
+        if (busy || state.phase != UpdatePhase.AVAILABLE) return
         prompt = false
         operation = scope.launch {
+            val (source, release) = performCheck() ?: return@launch
+            if (state.phase != UpdatePhase.AVAILABLE) return@launch
             state = AppUpdateState(UpdatePhase.DOWNLOADING, release)
             try {
                 val hash = withContext(Dispatchers.IO) {
@@ -179,7 +193,7 @@ internal class AppUpdates(context: Context, private val scope: CoroutineScope, p
                     val part = File.createTempFile("kitna-update-", ".apk", directory)
                     try {
                         val expectedHash = release.sha256 ?: AppRelease.checksum(UpdateHttp.readText(requireNotNull(release.checksumUrl), 4096), release.assetName)
-                        downloadTo(release, part) { value -> withContext(Dispatchers.Main.immediate) { state = state.copy(progress = value) } }
+                        downloadApk(release, part) { value -> withContext(Dispatchers.Main.immediate) { state = state.copy(progress = value) } }
                         withContext(Dispatchers.Main.immediate) { state = state.copy(phase = UpdatePhase.VERIFYING) }
                         verify(part, release, expectedHash)
                         currentCoroutineContext().ensureActive()
@@ -192,8 +206,6 @@ internal class AppUpdates(context: Context, private val scope: CoroutineScope, p
                     } finally { part.delete() }
                 }
                 readyHash = hash
-                val source = releaseSource ?: AppRelease.select(metadataSource.releases(), includePreviews).first
-                require(AppRelease.parse(source, allowPreview = includePreviews).tag == release.tag) { "The release changed. Check for updates again." }
                 preferences.edit().putString("ready_release", source).putString("ready_hash", hash).apply()
                 state = AppUpdateState(UpdatePhase.READY, release)
             } catch (failure: Exception) {
@@ -215,31 +227,39 @@ internal class AppUpdates(context: Context, private val scope: CoroutineScope, p
         }
     }
 
-    fun install(openInstaller: (Intent) -> Unit, requestPermission: (Intent) -> Unit) {
-        if (busy || state.phase != UpdatePhase.READY) return
-        if (!app.packageManager.canRequestPackageInstalls()) {
-            waitingForPermission = true
-            preferences.edit().putBoolean("waiting_for_permission", true).apply()
-            runCatching { requestPermission(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:${app.packageName}"))) }
-                .onFailure { waitingForPermission = false; preferences.edit().putBoolean("waiting_for_permission", false).apply(); state = state.copy(message = "Open Android settings and allow Kitna to install app updates.") }
-            return
-        }
-        launchInstaller(openInstaller)
+    fun resumePendingInstall(openInstaller: (Intent) -> Unit) {
+        if (waitingForPermission && app.packageManager.canRequestPackageInstalls()) returnedFromPermission(openInstaller)
     }
 
     fun returnedFromPermission(openInstaller: (Intent) -> Unit) {
         if (!waitingForPermission || busy || state.phase != UpdatePhase.READY) return
         waitingForPermission = false
         preferences.edit().putBoolean("waiting_for_permission", false).apply()
-        if (app.packageManager.canRequestPackageInstalls()) launchInstaller(openInstaller)
+        if (app.packageManager.canRequestPackageInstalls()) install(openInstaller)
         else state = state.copy(message = "Update installation is not allowed yet. Tap Install update to allow it in Android settings.")
     }
 
     @Suppress("DEPRECATION")
-    private fun launchInstaller(openInstaller: (Intent) -> Unit) {
+    fun install(openInstaller: (Intent) -> Unit, requestPermission: ((Intent) -> Unit)? = null) {
         if (busy || state.phase != UpdatePhase.READY) return
-        val release = state.release ?: return
         operation = scope.launch {
+            val release = performCheck()?.second ?: return@launch
+            if (state.phase != UpdatePhase.READY) return@launch
+            if (!app.packageManager.canRequestPackageInstalls()) {
+                if (requestPermission != null) {
+                    waitingForPermission = true
+                    preferences.edit().putBoolean("waiting_for_permission", true).apply()
+                    try {
+                        requestPermission(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:${app.packageName}")))
+                        return@launch
+                    } catch (_: Exception) {
+                        waitingForPermission = false
+                        preferences.edit().putBoolean("waiting_for_permission", false).apply()
+                    }
+                }
+                state = state.copy(message = "Open Android settings and allow Kitna to install app updates.")
+                return@launch
+            }
             state = state.copy(phase = UpdatePhase.VERIFYING, message = null)
             try {
                 try {
@@ -247,7 +267,6 @@ internal class AppUpdates(context: Context, private val scope: CoroutineScope, p
                 } catch (failure: Exception) {
                     if (failure is CancellationException) throw failure
                     clearReady()
-                    readyHash = null
                     state = AppUpdateState(UpdatePhase.AVAILABLE, release, message = "The saved update could not be verified. Download it again. ${failure.message.orEmpty()}")
                     return@launch
                 }
@@ -278,6 +297,7 @@ internal class AppUpdates(context: Context, private val scope: CoroutineScope, p
 
     private fun clearReady() {
         apk.delete()
+        readyHash = null
         preferences.edit().remove("ready_release").remove("ready_hash").putBoolean("waiting_for_permission", false).apply()
         waitingForPermission = false
     }
@@ -305,7 +325,10 @@ internal class AppUpdates(context: Context, private val scope: CoroutineScope, p
     @Suppress("DEPRECATION")
     private fun versionCode(info: PackageInfo): Long = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
 
-    private suspend fun downloadTo(release: AppRelease, target: File, progress: suspend (Float) -> Unit) {
+}
+
+private object UpdateHttp {
+    suspend fun downloadTo(release: AppRelease, target: File, progress: suspend (Float) -> Unit) {
         val connection = UpdateHttp.connection(release.apkUrl)
         try {
             val length = connection.contentLengthLong
@@ -325,9 +348,6 @@ internal class AppUpdates(context: Context, private val scope: CoroutineScope, p
             } }
         } finally { connection.disconnect() }
     }
-}
-
-private object UpdateHttp {
     fun connection(value: String): HttpURLConnection {
         var next = value
         repeat(6) {
@@ -336,7 +356,12 @@ private object UpdateHttp {
             val connection = (URL(next).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false; connectTimeout = 15_000; readTimeout = 30_000
                 setRequestProperty("User-Agent", "Kitna/${BuildConfig.VERSION_NAME}")
-                if (uri.host == "api.github.com") { setRequestProperty("Accept", "application/vnd.github+json"); setRequestProperty("X-GitHub-Api-Version", "2022-11-28") }
+                if (uri.host == "api.github.com") {
+                    useCaches = false
+                    setRequestProperty("Cache-Control", "no-cache")
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+                }
             }
             val status = connection.responseCode
             if (status in listOf(301, 302, 303, 307, 308)) {
