@@ -1,0 +1,55 @@
+name: Publish announcement
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Action
+        type: choice
+        options:
+          - Publish
+          - Withdraw
+        required: true
+      title:
+        description: Title (up to 100 characters)
+        type: string
+      message:
+        description: Message shown when Kitna opens (up to 1,500 characters)
+        type: string
+      days:
+        description: Show for this many days (1–90)
+        type: string
+        default: "7"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kitna-announcements
+  cancel-in-progress: false
+
+jobs:
+  announcement:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          ref: main
+      - name: Prepare the announcement
+        env:
+          ACTION: ${{ inputs.action }}
+          TITLE: ${{ inputs.title }}
+          MESSAGE: ${{ inputs.message }}
+          DAYS: ${{ inputs.days }}
+        run: python3 tools/publish_announcement.py
+      - name: Save the announcement
+        run: |
+          git add -- announcements/current.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Update the Kitna launch announcement'
+          git pull --rebase origin main
+          git push origin HEAD:main
