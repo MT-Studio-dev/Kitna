@@ -1,0 +1,22 @@
+[
+  {
+    "tag_name": "v0.8.6",
+    "draft": false,
+    "prerelease": true,
+    "body": "Kitna now shows new releases and event announcements when you open the app. View an update immediately or choose Later to pause that version's reminder for a day. Tap Got it to dismiss an event message.\n\nMaintainers can publish or withdraw a message using the Publish announcement form in GitHub Actions. Messages expire after the selected number of days.\n\nUpdate directly from an older version in Account → Settings → Check for updates with Include preview releases enabled. You can also install the attached signed APK over your existing copy to keep your book and receipts.\n\nAndroid 8.0 or newer · version code 19.",
+    "assets": [
+      {
+        "name": "Kitna-0.8.6.apk",
+        "size": 9147991,
+        "browser_download_url": "https://github.com/MT-Studio-dev/Kitna/releases/download/v0.8.6/Kitna-0.8.6.apk",
+        "digest": "sha256:a9b9062934ae06db83a8a4774106d8116d8ff14b1440589c6bf456ad1d7b0a88"
+      },
+      {
+        "name": "Kitna-0.8.6.apk.sha256",
+        "size": 82,
+        "browser_download_url": "https://github.com/MT-Studio-dev/Kitna/releases/download/v0.8.6/Kitna-0.8.6.apk.sha256",
+        "digest": "sha256:7fe68856b1122266862b03ab19956627b9685ccfd8388a9ddae0271ee4169e7f"
+      }
+    ]
+  }
+]

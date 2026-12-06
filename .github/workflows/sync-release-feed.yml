@@ -1,0 +1,35 @@
+name: Refresh Android update feed
+
+on:
+  release:
+    types: [published, edited, deleted, unpublished, released, prereleased]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kitna-release-feed
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          ref: main
+      - name: Read published releases
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/sync_release_feed.py
+      - name: Save the update feed
+        run: |
+          git add -- releases/update-feed.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Refresh the Android update feed'
+          git pull --rebase origin main
+          git push origin HEAD:main
