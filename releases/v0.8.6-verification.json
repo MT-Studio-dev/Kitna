@@ -1,0 +1,95 @@
+{
+  "apk": {
+    "file": "Kitna-0.8.6.apk",
+    "bytes": 9147991,
+    "sha256": "a9b9062934ae06db83a8a4774106d8116d8ff14b1440589c6bf456ad1d7b0a88",
+    "package": "app.kitna",
+    "versionName": "0.8.6",
+    "versionCode": 19,
+    "debuggable": false,
+    "certificateSha256": "897263793402895ab3dd755435bb1545564f46a3ebe37247734896ee63e18895",
+    "sameCertificateAsBaseline": true,
+    "baseline": "v0.8.5-verification.json",
+    "apkSignatureVerified": true,
+    "zip16KBAlignmentVerified": true,
+    "native64BitLibraries": [
+      {
+        "library": "lib/arm64-v8a/libandroidx.graphics.path.so",
+        "loadAlignments": [
+          16384,
+          16384,
+          16384
+        ]
+      },
+      {
+        "library": "lib/x86_64/libandroidx.graphics.path.so",
+        "loadAlignments": [
+          16384,
+          16384,
+          16384
+        ]
+      }
+    ],
+    "distribution": "Direct APK update with the established certificate; not a Play signing migration."
+  },
+  "tests": {
+    "android": {
+      "tests": 285,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "core": {
+      "tests": 108,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "database": {
+      "tests": 67,
+      "failures": 0
+    },
+    "invitationHosting": {
+      "tests": 5,
+      "failures": 0
+    },
+    "announcementPublisher": {
+      "tests": 3,
+      "failures": 0
+    }
+  },
+  "debugLint": {
+    "errors": 0,
+    "warnings": 56
+  },
+  "releaseLint": {
+    "errors": 0,
+    "warnings": 56
+  },
+  "emulator": {
+    "previousVersion": "0.8.5",
+    "installedVersion": "0.8.6",
+    "androidApi": 35,
+    "coldLaunch": true,
+    "existingBookValuesMatch": true,
+    "receiptBytesMatch": true,
+    "bookJsonBytesMatch": true,
+    "groups": 7,
+    "people": 7,
+    "expenses": 23,
+    "settlements": 8,
+    "receiptFiles": 2
+  },
+  "sourceCommit": "e92b5b7b9c98f70266969864c58fb267e7a02965",
+  "launchPrompts": {
+    "updateFirst": true,
+    "supersededApkRemoved": true,
+    "eventAcknowledgementPersisted": true,
+    "replacementEventShown": true,
+    "announcementSource": "Device-only test message"
+  },
+  "announcementWorkflow": {
+    "url": "https://github.com/MT-Studio-dev/Kitna/actions/runs/47549538979",
+    "conclusion": "success"
+  }
+}
