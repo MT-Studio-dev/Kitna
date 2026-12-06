@@ -20,6 +20,8 @@ import java.net.URI
 import java.net.URL
 import java.security.MessageDigest
 
+internal const val RELEASE_INDEX_URL = "https://raw.githubusercontent.com/MT-Studio-dev/Kitna/main/releases/update-feed.json"
+
 internal data class ReleaseVersion(val major: Int, val minor: Int, val patch: Int) : Comparable<ReleaseVersion> {
     override fun compareTo(other: ReleaseVersion): Int = compareValuesBy(this, other, { it.major }, { it.minor }, { it.patch })
     override fun toString() = "$major.$minor.$patch"
@@ -177,7 +179,8 @@ internal class AppUpdates(
             return latest
         } catch (failure: Exception) {
             if (failure is CancellationException) throw failure
-            state = old.copy(phase = if (old.phase == UpdatePhase.READY) UpdatePhase.READY else UpdatePhase.ERROR, message = "Could not check for updates. ${failure.message ?: "Check your connection and try again."}")
+            val message = "Could not check for updates. ${failure.message ?: "Check your connection and try again."}"
+            state = if (old.phase == UpdatePhase.READY) old.copy(message = message) else AppUpdateState(UpdatePhase.ERROR, message = message)
             prompt = false
             return null
         }
@@ -360,12 +363,12 @@ internal object UpdateHttp {
         var next = value
         repeat(6) {
             val uri = URI(next)
-            val announcement = value == ANNOUNCEMENT_URL && next == value
-            require(uri.scheme == "https" && (announcement || uri.host in setOf("api.github.com", "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")) && uri.userInfo == null && uri.port == -1) { "Untrusted update download redirect." }
+            val publicFeed = next == value && (value == ANNOUNCEMENT_URL || value == RELEASE_INDEX_URL)
+            require(uri.scheme == "https" && (publicFeed || uri.host in setOf("api.github.com", "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")) && uri.userInfo == null && uri.port == -1) { "Untrusted update download redirect." }
             val connection = (URL(next).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false; connectTimeout = 15_000; readTimeout = 30_000
                 setRequestProperty("User-Agent", "Kitna/${BuildConfig.VERSION_NAME}")
-                if (announcement || uri.host == "api.github.com") {
+                if (publicFeed || uri.host == "api.github.com") {
                     useCaches = false
                     setRequestProperty("Cache-Control", "no-cache")
                 }
@@ -426,12 +429,24 @@ internal object AppUpdateSources {
     }
 }
 
-private class GitHubReleaseMetadataSource : AppUpdateMetadataSource {
+internal class GitHubReleaseMetadataSource(
+    private val readText: (String, Int) -> String = UpdateHttp::readText
+) : AppUpdateMetadataSource {
     override suspend fun releases(): String = withContext(Dispatchers.IO) {
+        try {
+            val index = Json.parseToJsonElement(readText(RELEASE_INDEX_URL, 128 * 1024)).jsonArray
+            require(index.all { it.jsonObject["assets"] is JsonArray && it.jsonObject["tag_name"]?.jsonPrimitive?.isString == true })
+            return@withContext index.toString()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // The API can still serve releases if the public file is unavailable.
+            currentCoroutineContext().ensureActive()
+        }
         val releases = mutableListOf<JsonElement>()
         for (page in 1..10) {
             currentCoroutineContext().ensureActive()
-            val response = UpdateHttp.readText("https://api.github.com/repos/${AppRelease.REPOSITORY}/releases?per_page=100&page=$page", 1024 * 1024)
+            val response = readText("https://api.github.com/repos/${AppRelease.REPOSITORY}/releases?per_page=100&page=$page", 1024 * 1024)
             val entries = Json.parseToJsonElement(response).jsonArray
             releases.addAll(entries)
             if (entries.size < 100) return@withContext JsonArray(releases).toString()

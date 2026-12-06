@@ -7,11 +7,11 @@
 <p align="center">Split bills in rupees, see who owes whom, and keep a record when friends pay each other back.</p>
 
 <p align="center">
-  <strong><a href="https://github.com/MT-Studio-dev/Kitna/releases/download/v0.8.6/Kitna-0.8.6.apk">Download the Android APK</a></strong>
-  &nbsp;·&nbsp; <a href="https://github.com/MT-Studio-dev/Kitna/releases/tag/v0.8.6">Release notes &amp; checksum</a>
+  <strong><a href="https://github.com/MT-Studio-dev/Kitna/releases/download/v0.8.7/Kitna-0.8.7.apk">Download the Android APK</a></strong>
+  &nbsp;·&nbsp; <a href="https://github.com/MT-Studio-dev/Kitna/releases/tag/v0.8.7">Release notes &amp; checksum</a>
 </p>
 
-<p align="center">Android 8.0 or newer · v0.8.6 release candidate · Created by <a href="https://github.com/MT-Studio-dev">MT Studio</a></p>
+<p align="center">Android 8.0 or newer · v0.8.7 release candidate · Created by <a href="https://github.com/MT-Studio-dev">MT Studio</a></p>
 
 ## A look inside
 

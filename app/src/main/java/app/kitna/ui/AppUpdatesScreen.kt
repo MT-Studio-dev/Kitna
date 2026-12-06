@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -25,6 +26,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.kitna.BuildConfig
 import app.kitna.data.AppUpdates
+import app.kitna.data.AppRelease
 import app.kitna.data.AppAnnouncements
 import app.kitna.data.UpdatePhase
 
@@ -77,6 +79,8 @@ import app.kitna.data.UpdatePhase
     val state = updates.state
     val release = state.release
     val install = updateInstaller(updates)
+    val uriHandler = LocalUriHandler.current
+    var browserError by remember(state.phase) { mutableStateOf(false) }
     LaunchedEffect(updates) { updates.check() }
     BackHandler(onBack = onBack)
     Scaffold(topBar = { TopAppBar(title = { Text("App updates") }, navigationIcon = { ActionIcon("back", "Back", onBack) }) }) { padding ->
@@ -106,6 +110,13 @@ import app.kitna.data.UpdatePhase
                 if (state.phase == UpdatePhase.READY) Button(install, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Install update") }
                 if (state.phase == UpdatePhase.DOWNLOADING) TextButton(updates::cancelDownload, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Cancel download") }
                 if (state.phase !in setOf(UpdatePhase.CHECKING, UpdatePhase.DOWNLOADING, UpdatePhase.CANCELLING, UpdatePhase.VERIFYING)) OutlinedButton(updates::check, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Check for updates") }
+                if (state.phase == UpdatePhase.ERROR) {
+                    TextButton(onClick = {
+                        try { uriHandler.openUri("https://github.com/${AppRelease.REPOSITORY}/releases") }
+                        catch (_: IllegalArgumentException) { browserError = true }
+                    }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Open GitHub releases") }
+                    if (browserError) Text("Enable a browser to open GitHub releases.", color = MaterialTheme.colorScheme.error)
+                }
             }
             MangaPanel {
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(updates.includePreviews, enabled = state.phase !in setOf(UpdatePhase.CHECKING, UpdatePhase.DOWNLOADING, UpdatePhase.CANCELLING, UpdatePhase.VERIFYING), role = Role.Switch, onValueChange = updates::choosePreviewChannel), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -116,7 +127,7 @@ import app.kitna.data.UpdatePhase
                     Switch(updates.includePreviews, onCheckedChange = null, enabled = state.phase !in setOf(UpdatePhase.CHECKING, UpdatePhase.DOWNLOADING, UpdatePhase.CANCELLING, UpdatePhase.VERIFYING))
                 }
             }
-            if (release != null && state.phase != UpdatePhase.CURRENT && release.notes.isNotBlank()) MangaPanel {
+            if (release != null && state.phase !in setOf(UpdatePhase.CURRENT, UpdatePhase.CHECKING, UpdatePhase.ERROR) && release.notes.isNotBlank()) MangaPanel {
                 Text("What's new", style = MaterialTheme.typography.titleLarge)
                 Text(release.notes, style = MaterialTheme.typography.bodyMedium)
             }

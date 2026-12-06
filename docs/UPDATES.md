@@ -4,6 +4,8 @@ Open **Account → Settings → Check for updates**. Turn on **Include preview r
 
 You can skip intermediate versions. If an older Kitna installation already offers an earlier release, tap **Check for updates** again on the **App updates** screen. The signed APK linked on the repository home page can also update an older installation directly.
 
+If 0.8.5 or 0.8.6 shows **The update service is busy**, download the newest signed APK from the home page and choose **Update** in Android. Installing it over your existing copy keeps your book and receipts. From 0.8.7 onward, routine checks use a public release file that works when GitHub limits API requests.
+
 Install a newer Kitna APK **over the installed app**. Android keeps an app's private data during a normal package update when the application ID and signing certificate remain the same. Kitna continues using application ID `app.kitna`, the same `kitna.db` file, and Room database schema version 1.
 
 New fields have backward-compatible defaults. Existing groups receive the default group icon and teal color until you choose another style, and start without a budget. Older expenses start without receipt attachments. Stored expense categories, dates, notes, allocations, payments, comments, deleted records and edit history are loaded without being recategorized or replaced. Private receipt files remain in the same installation. The category suggestion helper only changes an expense when its editor's auto-categorization is enabled.
@@ -64,7 +66,7 @@ This fingerprint is public verification metadata, not a private key. Never solve
 
 Version 0.8.0 adds **Account → Settings → Check for updates** and automatic availability checks when the app starts. An app with this feature must be installed once using the existing APK update procedure. Later compatible releases can be downloaded and opened in Android's installer from Kitna.
 
-The public update source is [MT-Studio-dev/Kitna releases](https://github.com/MT-Studio-dev/Kitna/releases). Phones read the unauthenticated GitHub releases API; no GitHub credential is included in the APK. Keep the repository and release assets publicly readable. The updater reads paginated releases and chooses the highest eligible numeric version, rather than relying on GitHub's list order or `/releases/latest`.
+GitHub Releases provides the signed APKs. The **Refresh Android update feed** workflow reads published releases with its own repository token and writes the highest numeric stable and preview versions to a small public file. Phones read that file without credentials and select their chosen channel. If the file is unavailable or unreadable, they can check the paginated GitHub releases API. [Published releases](https://github.com/MT-Studio-dev/Kitna/releases) · [Public update feed](https://raw.githubusercontent.com/MT-Studio-dev/Kitna/main/releases/update-feed.json)
 
 Prepare each release as follows:
 
@@ -74,6 +76,8 @@ Prepare each release as follows:
 4. Add the user-facing changes to the release body; Kitna displays that text under **What's new**. Upload and verify the complete APK and checksum before publishing the release with `draft=false`.
 5. For a candidate, enable GitHub's **Set as a pre-release** option. **Include preview releases** is enabled by default for Kitna's current `0.x` distribution and can be turned off in App updates. Stable-only users receive releases with `prerelease=false`. An empty eligible channel reports that no release is available; it does not claim that a failed check established the latest version.
 6. Check the published release without authentication, including its asset names, byte size, checksum and APK download. Test discovery from an older installed build and complete a real Android update over that installation, confirming that its records and receipts remain available.
+
+Publishing, editing or withdrawing a release refreshes the public feed. Check the workflow run and the tag in the feed after publication. If you replace an asset separately, use **Run workflow** on **main** to refresh its checksum and download size. [Refresh Android update feed](https://github.com/MT-Studio-dev/Kitna/actions/workflows/sync-release-feed.yml)
 
 Kitna checks for releases when you open or return to the app. Reopening within a minute can reuse a recent check. A newer release, including one already downloaded, gets a home-screen prompt. **Later** pauses reminders for that version for a day. A newer version can appear during that time.
 
