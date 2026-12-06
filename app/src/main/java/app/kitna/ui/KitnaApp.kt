@@ -456,7 +456,10 @@ import java.time.LocalDate
     if(erase)AlertDialog(onDismissRequest={erase=false},title={Text("Erase all local data?")},text={Text("All people, groups, expenses, repayments, comments, history and receipt photos will be removed. This cannot be undone without a backup.")},confirmButton={TextButton({erase=false;scope.launch{vm.resetBook().onSuccess{clearNavigation();snackbar.showSnackbar("Local records erased")}.onFailure{snackbar.showSnackbar(it.message?:"Could not erase records")}}}){Text("Erase everything",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton({erase=false}){Text("Cancel")}})
     if(fileTransferBusy)AlertDialog(onDismissRequest={},properties=DialogProperties(dismissOnBackPress=false,dismissOnClickOutside=false),title={Text("Working on your backup")},text={Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){CircularProgressIndicator(Modifier.size(28.dp));Text("Please wait while your records and files are copied.")}},confirmButton={})
     val permissionPrompt=AppPermissionsHost(ready=b!=null&&!onboarding&&!fileTransferBusy&&route=="main",sharedActivityNeeded=cloud.session!=null&&b?.sharedGroups?.isNotEmpty()==true)
-    if(!onboarding&&!permissionPrompt&&route=="main")AppUpdatePrompt(appUpdates){route="updates"}
+    if (b != null && route == "main" && !onboarding && !permissionPrompt && !fileTransferBusy &&
+        !erase && !logout && restoreUri == null && groupActionsId == null && !createdGroupOptions && !balanceSheet && !filters && !search) {
+        AppLaunchPrompts(appUpdates, vm.announcements) { route = "updates" }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

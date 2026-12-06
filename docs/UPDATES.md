@@ -75,7 +75,9 @@ Prepare each release as follows:
 5. For a candidate, enable GitHub's **Set as a pre-release** option. **Include preview releases** is enabled by default for Kitna's current `0.x` distribution and can be turned off in App updates. Stable-only users receive releases with `prerelease=false`. An empty eligible channel reports that no release is available; it does not claim that a failed check established the latest version.
 6. Check the published release without authentication, including its asset names, byte size, checksum and APK download. Test discovery from an older installed build and complete a real Android update over that installation, confirming that its records and receipts remain available.
 
-Starting with 0.8.5, Kitna can reuse an up-to-date result for up to 24 hours on the same installed build. When a newer release is available or an APK is waiting to install, Kitna refreshes the release list at startup. It checks again when you open App updates, start a download, or tap Install update. If a newer release has appeared since the download, the screen offers that version. If the phone is offline, a saved APK stays available for retry when you reconnect.
+Kitna checks for releases when you open or return to the app. Reopening within a minute can reuse a recent check. A newer release, including one already downloaded, gets a home-screen prompt. **Later** pauses reminders for that version for a day. A newer version can appear during that time.
+
+Kitna checks the release list again when you open App updates, start a download, or tap **Install update**. If a newer release has appeared since the download, the screen offers that version. If the phone is offline, a saved APK stays available for retry when you reconnect.
 
 Downloads show progress. Before opening the installer, Kitna verifies the byte count, SHA-256, package name, version name, higher version code, and signing certificate against the installed app and the selected release.
 

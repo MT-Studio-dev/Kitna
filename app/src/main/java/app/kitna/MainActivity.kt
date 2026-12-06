@@ -48,6 +48,12 @@ class MainActivity : ComponentActivity() {
     }
     private fun model() = ViewModelProvider(this, ViewModelProvider.AndroidViewModelFactory(application))[KitnaViewModel::class.java]
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); intent.data?.let { model().receiveCloudIntent(it); intent.data = null } }
-    override fun onStart() { super.onStart(); model().cloud.setForeground(true) }
+    override fun onStart() {
+        super.onStart()
+        val vm = model()
+        vm.cloud.setForeground(true)
+        vm.appUpdates.onForeground()
+        vm.announcements.onOpen()
+    }
     override fun onStop() { model().cloud.setForeground(false); super.onStop() }
 }

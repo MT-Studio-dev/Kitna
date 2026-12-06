@@ -102,6 +102,25 @@ class AppUpdatesRuntimeTest {
         assertEquals(3, requests)
     }
 
+    @Test fun reopeningAfterAPublicationPromptsEvenWithATodaysCurrentOrSnoozedResult() = runBlocking {
+        var feed = "[$cachedUpdateRelease]"
+        val updates = AppUpdates(context, this, AppUpdateMetadataSource { feed })
+        updates.initialize(); finished(updates)
+        feed = "[${release()}]"
+        fun reopen() {
+            preferences.edit().putLong("last_successful_check", System.currentTimeMillis() - 120_000).commit()
+            updates.onForeground()
+        }
+        reopen(); yield(); coroutineContext.job.children.toList().joinAll()
+        assertTrue(updates.prompt)
+        updates.dismissPrompt()
+        reopen(); yield(); coroutineContext.job.children.toList().joinAll()
+        assertFalse(updates.prompt)
+        preferences.edit().putLong("dismissed_at", System.currentTimeMillis() - 25 * 60 * 60 * 1000L).commit()
+        reopen(); yield(); coroutineContext.job.children.toList().joinAll()
+        assertTrue(updates.prompt)
+    }
+
     @Test fun downloadRequestsOnlyTheNewestEligibleApkEvenIfTheOfferHasChanged() = runBlocking {
         preferences.edit().putBoolean("include_previews", false).commit()
         val first = release(version = "99.0.2")

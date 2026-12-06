@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.kitna.core.*
 import app.kitna.data.AppUpdates
+import app.kitna.data.AppAnnouncements
 import app.kitna.data.ReceiptStore
 import app.kitna.data.LocalStore
 import app.kitna.data.CloudCoordinator
@@ -23,6 +24,7 @@ import kotlinx.coroutines.sync.withLock
 class KitnaViewModel(application: Application) : AndroidViewModel(application) {
     private val runtime = KitnaRuntime.get(application)
     internal val appUpdates by lazy { AppUpdates(getApplication(), viewModelScope).also { it.initialize() } }
+    internal val announcements by lazy { AppAnnouncements(getApplication(), viewModelScope) }
     val store = runtime.store
     val cloud = runtime.cloud
     val book = store.book

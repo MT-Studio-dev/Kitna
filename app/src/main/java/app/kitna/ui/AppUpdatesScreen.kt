@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -24,6 +25,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.kitna.BuildConfig
 import app.kitna.data.AppUpdates
+import app.kitna.data.AppAnnouncements
 import app.kitna.data.UpdatePhase
 
 @Composable private fun updateInstaller(updates: AppUpdates): () -> Unit {
@@ -46,15 +48,29 @@ import app.kitna.data.UpdatePhase
     return { updates.install(openInstaller) { intent: Intent -> permission.launch(intent) } }
 }
 
-@Composable internal fun AppUpdatePrompt(updates: AppUpdates, onViewUpdate: () -> Unit) {
+@Composable internal fun AppLaunchPrompts(updates: AppUpdates, announcements: AppAnnouncements, onViewUpdate: () -> Unit) {
     val release = updates.state.release
-    if (updates.prompt && release != null) AlertDialog(
-        onDismissRequest = updates::dismissPrompt,
-        title = { Text("Kitna ${release.version}${if (release.preview) " preview" else ""} is available") },
-        text = { Text("A new version is ready. Review the changes and download it here. Your records and receipts stay on this phone.") },
-        confirmButton = { TextButton({ updates.dismissPrompt(); onViewUpdate() }) { Text("View update") } },
-        dismissButton = { TextButton(updates::dismissPrompt) { Text("Later") } }
-    )
+    val notice = announcements.current?.takeIf { it.active(System.currentTimeMillis()) }
+    var readingId by rememberSaveable { mutableStateOf<String?>(null) }
+    val checking = updates.state.phase == UpdatePhase.IDLE || updates.state.phase == UpdatePhase.CHECKING
+    if (notice != null && (readingId == notice.id || (!checking && !updates.prompt))) {
+        LaunchedEffect(notice.id) { readingId = notice.id }
+        val dismiss = { announcements.dismiss(notice.id) }
+        AlertDialog(onDismissRequest = dismiss,
+            title = { Text(notice.title) },
+            text = { Text(notice.message, Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = { TextButton(dismiss, Modifier.heightIn(min = 48.dp)) { Text("Got it") } })
+    } else if (updates.prompt && release != null) {
+        val downloaded = updates.state.phase == UpdatePhase.READY
+        val version = "Kitna ${release.version}${if (release.preview) " preview" else ""}"
+        AlertDialog(
+            onDismissRequest = updates::dismissPrompt,
+            title = { Text(if (downloaded) "$version is ready to install" else "$version is available") },
+            text = { Text(if (downloaded) "Open App updates to install the version you downloaded." else "Review the changes and update directly to ${release.version}. Your records and receipts stay on this phone.") },
+            confirmButton = { TextButton({ updates.dismissPrompt(); onViewUpdate() }) { Text("View update") } },
+            dismissButton = { TextButton(updates::dismissPrompt) { Text("Later") } }
+        )
+    }
 }
 
 @Composable internal fun AppUpdatesScreen(updates: AppUpdates, onBack: () -> Unit) {

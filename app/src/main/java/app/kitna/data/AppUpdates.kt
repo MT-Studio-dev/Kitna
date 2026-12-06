@@ -127,10 +127,16 @@ internal class AppUpdates(
             val age = System.currentTimeMillis() - preferences.getLong("last_successful_check", 0)
             val cached = runCatching { preferences.getString("last_release", null)?.let { AppRelease.parse(it, allowPreview = includePreviews) } }.getOrNull()
             if (restored == null && !checkRequestedDuringRestore && cached != null && cached.version <= installedVersion &&
-                preferences.getInt("checked_version_code", -1) == BuildConfig.VERSION_CODE && age in 0L until 24 * 60 * 60 * 1000L) {
+                preferences.getInt("checked_version_code", -1) == BuildConfig.VERSION_CODE && age in 0L until OPEN_CHECK_INTERVAL_MS) {
                 state = AppUpdateState(UpdatePhase.CURRENT, cached)
             } else performCheck(automatic = true)
         }
+    }
+
+    fun onForeground() {
+        if (busy || waitingForPermission || state.phase == UpdatePhase.IDLE) return
+        val age = System.currentTimeMillis() - preferences.getLong("last_successful_check", 0)
+        if (age !in 0L until OPEN_CHECK_INTERVAL_MS) operation = scope.launch { performCheck(automatic = true) }
     }
 
     fun check() {
@@ -165,7 +171,9 @@ internal class AppUpdates(
                 else -> UpdatePhase.AVAILABLE
             }
             state = AppUpdateState(phase, release)
-            prompt = automatic && phase == UpdatePhase.AVAILABLE && preferences.getString("dismissed_tag", "") != release.tag
+            val sinceDismissal = System.currentTimeMillis() - preferences.getLong("dismissed_at", 0)
+            val snoozed = preferences.getString("dismissed_tag", "") == release.tag && sinceDismissal in 0L until 24 * 60 * 60 * 1000L
+            prompt = automatic && (phase == UpdatePhase.AVAILABLE || phase == UpdatePhase.READY) && !snoozed
             return latest
         } catch (failure: Exception) {
             if (failure is CancellationException) throw failure
@@ -176,7 +184,7 @@ internal class AppUpdates(
     }
     fun dismissPrompt() {
         prompt = false
-        state.release?.let { preferences.edit().putString("dismissed_tag", it.tag).apply() }
+        state.release?.let { preferences.edit().putString("dismissed_tag", it.tag).putLong("dismissed_at", System.currentTimeMillis()).apply() }
     }
 
     fun download() {
@@ -327,7 +335,7 @@ internal class AppUpdates(
 
 }
 
-private object UpdateHttp {
+internal object UpdateHttp {
     suspend fun downloadTo(release: AppRelease, target: File, progress: suspend (Float) -> Unit) {
         val connection = UpdateHttp.connection(release.apkUrl)
         try {
@@ -352,13 +360,16 @@ private object UpdateHttp {
         var next = value
         repeat(6) {
             val uri = URI(next)
-            require(uri.scheme == "https" && uri.host in setOf("api.github.com", "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com") && uri.userInfo == null && uri.port == -1) { "Untrusted update download redirect." }
+            val announcement = value == ANNOUNCEMENT_URL && next == value
+            require(uri.scheme == "https" && (announcement || uri.host in setOf("api.github.com", "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")) && uri.userInfo == null && uri.port == -1) { "Untrusted update download redirect." }
             val connection = (URL(next).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false; connectTimeout = 15_000; readTimeout = 30_000
                 setRequestProperty("User-Agent", "Kitna/${BuildConfig.VERSION_NAME}")
-                if (uri.host == "api.github.com") {
+                if (announcement || uri.host == "api.github.com") {
                     useCaches = false
                     setRequestProperty("Cache-Control", "no-cache")
+                }
+                if (uri.host == "api.github.com") {
                     setRequestProperty("Accept", "application/vnd.github+json")
                     setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
                 }
@@ -408,7 +419,11 @@ internal fun interface AppUpdateMetadataSource { suspend fun releases(): String 
 /** A replaceable source lets runtime tests stay deterministic without changing production behavior. */
 internal object AppUpdateSources {
     var metadataFactory: () -> AppUpdateMetadataSource = { GitHubReleaseMetadataSource() }
-    fun reset() { metadataFactory = { GitHubReleaseMetadataSource() } }
+    var readAnnouncement: suspend () -> String = ::readPublishedAnnouncement
+    fun reset() {
+        metadataFactory = { GitHubReleaseMetadataSource() }
+        readAnnouncement = ::readPublishedAnnouncement
+    }
 }
 
 private class GitHubReleaseMetadataSource : AppUpdateMetadataSource {
