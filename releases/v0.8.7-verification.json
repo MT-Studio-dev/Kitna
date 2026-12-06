@@ -1,0 +1,99 @@
+{
+  "apk": {
+    "file": "Kitna-0.8.7.apk",
+    "bytes": 9147987,
+    "sha256": "1495f8b0fc167d6dd721429f64a35e86472553ce5a969d5bc8cbd1c88c8c7475",
+    "package": "app.kitna",
+    "versionName": "0.8.7",
+    "versionCode": 20,
+    "debuggable": false,
+    "certificateSha256": "897263793402895ab3dd755435bb1545564f46a3ebe37247734896ee63e18895",
+    "sameCertificateAsBaseline": true,
+    "baseline": "v0.8.6-verification.json",
+    "apkSignatureVerified": true,
+    "zip16KBAlignmentVerified": true,
+    "native64BitLibraries": [
+      {
+        "library": "lib/arm64-v8a/libandroidx.graphics.path.so",
+        "loadAlignments": [
+          16384,
+          16384,
+          16384
+        ]
+      },
+      {
+        "library": "lib/x86_64/libandroidx.graphics.path.so",
+        "loadAlignments": [
+          16384,
+          16384,
+          16384
+        ]
+      }
+    ],
+    "distribution": "Direct APK update with the established certificate; not a Play signing migration."
+  },
+  "tests": {
+    "android": {
+      "tests": 288,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "core": {
+      "tests": 108,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "database": {
+      "tests": 67,
+      "failures": 0
+    },
+    "invitationHosting": {
+      "tests": 5,
+      "failures": 0
+    },
+    "announcementPublisher": {
+      "tests": 3,
+      "failures": 0
+    },
+    "releaseFeedPublisher": {
+      "tests": 2,
+      "failures": 0
+    }
+  },
+  "debugLint": {
+    "errors": 0,
+    "warnings": 56
+  },
+  "releaseLint": {
+    "errors": 0,
+    "warnings": 56
+  },
+  "emulator": {
+    "previousVersion": "0.8.5",
+    "installedVersion": "0.8.7",
+    "androidApi": 35,
+    "coldLaunch": true,
+    "existingBookValuesMatch": true,
+    "receiptBytesMatch": true,
+    "bookJsonBytesMatch": true,
+    "groups": 7,
+    "people": 7,
+    "expenses": 23,
+    "settlements": 8,
+    "receiptFiles": 2
+  },
+  "sourceCommit": "609a9c8d5cade55fdfd9bf1a63ee52e7398367e3",
+  "publicReleaseList": {
+    "anonymousReleaseApiStatus": 403,
+    "publicFeedStatus": 200,
+    "release": "v0.8.6"
+  },
+  "fixedUpdateScreen": {
+    "installed": "0.8.7",
+    "result": [
+      "You're up to date"
+    ]
+  }
+}
