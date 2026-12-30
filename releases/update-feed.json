@@ -1,5 +1,25 @@
 [
   {
+    "tag_name": "v1.0.0",
+    "draft": false,
+    "prerelease": false,
+    "body": "Kitna 1.0.0 is the first stable Android release. Split expenses in rupees, attach receipts, and record repayments offline. Sign in with Google to share a group with friends.\r\n\r\n## Install or update\r\n\r\nDownload **Kitna-1.0.0.apk** below and open it on Android 8.0 or newer. If you already use Kitna, choose **Update** over your existing installation to keep your records and receipts. You can skip intermediate versions.\r\n\r\n## Updates\r\n\r\nBoth update channels receive 1.0.0. New installations get stable updates by default. To receive early builds too, turn on **Include preview releases** under Account → Settings → Check for updates.\r\n\r\n[Backup and update guide](https://github.com/MT-Studio-dev/Kitna/blob/main/docs/UPDATES.md) · [Report a bug](https://github.com/MT-Studio-dev/Kitna/issues/new?template=bug_report.yml)\r\n",
+    "assets": [
+      {
+        "name": "Kitna-1.0.0.apk",
+        "size": 9147991,
+        "browser_download_url": "https://github.com/MT-Studio-dev/Kitna/releases/download/v1.0.0/Kitna-1.0.0.apk",
+        "digest": "sha256:c18723d4b0fbae4e8d963b641044ba1435d5a58f0a0a60578f50f4f285bc1a2e"
+      },
+      {
+        "name": "Kitna-1.0.0.apk.sha256",
+        "size": 82,
+        "browser_download_url": "https://github.com/MT-Studio-dev/Kitna/releases/download/v1.0.0/Kitna-1.0.0.apk.sha256",
+        "digest": "sha256:a57db380ec098038164db0a0bd37ba5566a5a5809b633dc9a0340816f3c694ad"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.7",
     "draft": false,
     "prerelease": true,
