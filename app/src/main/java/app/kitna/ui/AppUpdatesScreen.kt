@@ -122,7 +122,7 @@ import app.kitna.data.UpdatePhase
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(updates.includePreviews, enabled = state.phase !in setOf(UpdatePhase.CHECKING, UpdatePhase.DOWNLOADING, UpdatePhase.CANCELLING, UpdatePhase.VERIFYING), role = Role.Switch, onValueChange = updates::choosePreviewChannel), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("Include preview releases", style = MaterialTheme.typography.titleMedium)
-                        Text("Get Kitna release candidates as well as stable updates. Enabled for the current 0.x preview series.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Turn this on to get release candidates alongside stable updates.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(updates.includePreviews, onCheckedChange = null, enabled = state.phase !in setOf(UpdatePhase.CHECKING, UpdatePhase.DOWNLOADING, UpdatePhase.CANCELLING, UpdatePhase.VERIFYING))
                 }
