@@ -1,0 +1,71 @@
+{
+  "apk": {
+    "file": "Kitna-1.0.0.apk",
+    "bytes": 9147991,
+    "sha256": "c18723d4b0fbae4e8d963b641044ba1435d5a58f0a0a60578f50f4f285bc1a2e",
+    "package": "app.kitna",
+    "versionName": "1.0.0",
+    "versionCode": 21,
+    "debuggable": false,
+    "certificateSha256": "897263793402895ab3dd755435bb1545564f46a3ebe37247734896ee63e18895",
+    "sameCertificateAsBaseline": true,
+    "baseline": "v0.8.7-verification.json",
+    "apkSignatureVerified": true,
+    "zip16KBAlignmentVerified": true,
+    "native64BitLibraries": [
+      {
+        "library": "lib/arm64-v8a/libandroidx.graphics.path.so",
+        "loadAlignments": [
+          16384,
+          16384,
+          16384
+        ]
+      },
+      {
+        "library": "lib/x86_64/libandroidx.graphics.path.so",
+        "loadAlignments": [
+          16384,
+          16384,
+          16384
+        ]
+      }
+    ],
+    "distribution": "Direct APK update with the established certificate; not a Play signing migration."
+  },
+  "sourceCommit": "9c1cfce9644f33a143f40278790e8df91cee524d",
+  "tests": {
+    "android": {
+      "tests": 288,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0
+    },
+    "core": {
+      "tests": 108,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0
+    },
+    "database": {
+      "tests": 67,
+      "failures": 0
+    },
+    "invitationHosting": {
+      "tests": 5,
+      "failures": 0
+    },
+    "announcementPublisher": {
+      "tests": 3,
+      "failures": 0
+    },
+    "releaseFeedPublisher": {
+      "tests": 2,
+      "failures": 0
+    }
+  },
+  "releaseLint": {
+    "Error": 0,
+    "Fatal": 0,
+    "Warning": 56
+  }
+}
